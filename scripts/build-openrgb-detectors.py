@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # Synapse, OpenRGB reste le seul moyen de régler l'éclairage d'un Razer, on le laisse.
 NATIVE = {"openmouse", "openmouse-kb", "logitech-hidpp", "headsetcontrol", "corsair", "razer-kraken",
           "playstation", "steelseries-apex"}
+# Pilotes natifs de data/devices.json qui ouvrent directement le HID (hors razer-chroma / nzxt-kraken / batteries)
+NATIVE_DEVICES = {"gigabyte-fusion2", "turtle-vulcan", "via-he", "razer-audio", "scyrox", "ranked", "openmouse-kb-extra"}
 
 
 def main(src: Path, known_json: Path) -> None:
@@ -57,6 +59,11 @@ def main(src: Path, known_json: Path) -> None:
 
     catalog = json.loads((ROOT / "data" / "catalog.json").read_text("utf-8"))
     native = {(int(d["vid"], 16), int(d["pid"], 16)) for d in catalog if d.get("via") in NATIVE}
+    devices_path = ROOT / "data" / "devices.json"
+    if devices_path.exists():
+        for d in json.loads(devices_path.read_text("utf-8")):
+            if d.get("plugin") in NATIVE_DEVICES and d.get("pid") and d["pid"] != "*":
+                native.add((int(d["vid"], 16), int(d["pid"], 16)))
     known = set(json.loads(known_json.read_text("utf-8-sig"))["Detectors"]["detectors"])
     all_off = {n for k, names in table.items() if k in native for n in names}
     off = sorted(all_off & known)

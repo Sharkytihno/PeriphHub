@@ -32,6 +32,7 @@ pub const OFF: &[&str] = &[
     "Corsair Scimitar RGB",
     "Corsair Slipstream Wireless Receiver HW",
     "Corsair Slipstream Wireless Receiver SW",
+    "Gigabyte RGB Fusion 2 USB",
     "Glorious Model D / D- Wireless",
     "Glorious Model I",
     "Glorious Model O / O- Wireless",
@@ -140,6 +141,7 @@ pub const OFF: &[&str] = &[
     "SteelSeries Sensei 310",
     "SteelSeries Sensei TEN",
     "SteelSeries Sensei TEN CS:GO Neon Rider Edition",
+    "Turtle Beach Vulcan II TKL Pro",
 ];
 
 // Lus par OpenRGB mais effacés de ses réglages quand il les réécrit : écrits avant chaque lancement.

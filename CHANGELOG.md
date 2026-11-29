@@ -3,6 +3,18 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.1.8
+
+- Suppression du conflit et du double onglet Éclairage entre les pilotes HID natifs de PeriphHub
+  et le service OpenRGB : les détecteurs `Gigabyte RGB Fusion 2 USB` et `Turtle Beach Vulcan II TKL Pro`
+  sont désormais coupés automatiquement dans OpenRGB pour éviter que deux pilotes n'ouvrent le même
+  périphérique en même temps.
+- Le script de génération des détecteurs OpenRGB (`scripts/build-openrgb-detectors.py`) inclut
+  désormais les pilotes HID natifs déclarés dans `data/devices.json` afin d'éviter ce conflit lors
+  des futures mises à jour.
+- L'onglet Éclairage OpenRGB masque automatiquement les cartes mères en doublon lorsque la page
+  native d'éclairage de la carte mère est déjà connectée (y compris avec un OpenRGB externe).
+
 ## 2.1.7
 
 - Nouvelles souris, en expérimental (protocoles d'OpenMouse déjà intégrés, pas encore essayés sur

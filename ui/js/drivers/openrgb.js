@@ -255,6 +255,10 @@ async function openrgbPoll() {
   await orgbAuto();
   let list = null;
   try { list = await nativeInvoke('openrgb_list'); } catch { list = null; }
+  // Évite un double onglet / conflit quand la carte mère (Gigabyte RGB Fusion 2 USB) a déjà sa page native
+  if (list?.length && typeof rgb !== 'undefined' && rgb) {
+    list = list.filter(d => !/carte mère/i.test(d.kind));
+  }
   if (!list?.length) {
     if (orgbInst) { drvRelease(orgbInst.dev); orgbInst = null; }
     return;
