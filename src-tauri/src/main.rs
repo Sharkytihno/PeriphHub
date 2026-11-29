@@ -63,6 +63,11 @@ async fn slim_apply(vendor: String, ids: Vec<String>, close: bool) -> Result<Val
 }
 
 #[tauri::command]
+async fn slim_apply_all(vendors: Vec<String>) -> Result<Value, String> {
+    blocking(move || slim::apply_all(&vendors)).await
+}
+
+#[tauri::command]
 async fn slim_undo(vendor: String) -> Result<Value, String> {
     blocking(move || slim::undo(&vendor)).await
 }
@@ -474,6 +479,7 @@ fn main() {
             catalog,
             slim_plan,
             slim_apply,
+            slim_apply_all,
             slim_undo,
             slim_open,
             slim_close,

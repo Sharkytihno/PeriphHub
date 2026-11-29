@@ -437,12 +437,23 @@ fn measure(vi: usize, all: &[vendors::Vendor]) -> u64 {
 
 // ---------- Alléger ----------
 
-pub fn apply(id: &str, ids: &[String], close: bool) -> Result<Value, String> {
-    let (vi, all) = vendor(id)?;
+/// Opérations préparées pour un logiciel, avant leur exécution
+struct Prepared {
+    vi: usize,
+    close: bool,
+    actions: Vec<Action>,
+    user: Vec<Op>,
+    admin: Vec<Op>,
+    before_bytes: u64,
+    launch: Option<String>,
+}
+
+fn prepare(vi: usize, all: &[vendors::Vendor], ids: Option<&[String]>, close: bool) -> Prepared {
     let v = &all[vi];
     let entries = active_entries(v);
-    let chosen: Vec<&startup::Entry> = entries.iter().filter(|e| ids.contains(&entry_id(e))).collect();
-    let before_bytes = measure(vi, &all);
+    // ids absents : tous les lancements automatiques actifs (« Tout alléger »)
+    let chosen: Vec<&startup::Entry> = entries.iter().filter(|e| ids.is_none_or(|ids| ids.contains(&entry_id(e)))).collect();
+    let before_bytes = measure(vi, all);
     let launch = guess_launch(v, &entries);
 
     let mut actions = Vec::new();
@@ -468,52 +479,98 @@ pub fn apply(id: &str, ids: &[String], close: bool) -> Result<Value, String> {
     }
     if close {
         // les services s'arrêtent d'abord (sinon ils relancent leurs programmes)
-        for (pid, _, _) in vendor_procs(vi, &all) {
+        for (pid, _, _) in vendor_procs(vi, all) {
             if kill(pid).is_err() {
                 admin.push(Op::Kill { pid });
             }
         }
     }
-    // Validation refusée : ce qui a pu se faire sans droits est quand même noté (relu plus bas)
-    let validated = execute(user, admin)?;
-    if close && validated {
-        // ce qui a survécu (programme relancé par un service arrêté entre-temps)
-        std::thread::sleep(std::time::Duration::from_millis(800));
-        for (pid, _, _) in vendor_procs(vi, &all) {
-            let _ = kill(pid);
-        }
-    }
+    Prepared { vi, close, actions, user, admin, before_bytes, launch }
+}
 
-    // On ne note que ce qui a vraiment changé (relu dans Windows)
+/// Relit Windows, note dans le journal ce qui a vraiment changé et renvoie le bilan
+fn finish(p: Prepared, all: &[vendors::Vendor], validated: bool, j: &mut Vec<VendorLog>) -> Value {
+    let v = &all[p.vi];
     let still: Vec<String> = active_entries(v).iter().map(entry_id).collect();
-    let (done, failed): (Vec<Action>, Vec<Action>) = actions.into_iter().partition(|a| !still.contains(&a.id()));
-    std::thread::sleep(std::time::Duration::from_millis(1200));
-    let after_bytes = measure(vi, &all);
-
-    let mut j = journal();
+    let (done, failed): (Vec<Action>, Vec<Action>) = p.actions.into_iter().partition(|a| !still.contains(&a.id()));
+    let after_bytes = measure(p.vi, all);
     if let Some(log) = j.iter_mut().find(|l| l.vendor == v.id) {
         log.actions.extend(done.iter().cloned());
         log.after_bytes = after_bytes;
         if log.launch.is_none() {
-            log.launch = launch;
+            log.launch = p.launch;
         }
-    } else if !done.is_empty() || close {
+    } else if !done.is_empty() || p.close {
         j.push(VendorLog {
             vendor: v.id.clone(),
             name: v.name.clone(),
             date: now(),
             actions: done.clone(),
-            launch,
-            before_bytes,
+            launch: p.launch,
+            before_bytes: p.before_bytes,
             after_bytes,
         });
     }
-    save_journal(&j)?;
-    Ok(json!({
+    json!({
+        "vendor": v.id, "name": v.name,
         "cancelled": !validated,
         "done": done.len(), "failed": failed.iter().map(|a| &a.name).collect::<Vec<_>>(),
-        "before_bytes": before_bytes, "after_bytes": after_bytes,
-    }))
+        "before_bytes": p.before_bytes, "after_bytes": after_bytes,
+    })
+}
+
+/// Après la validation : tue ce qui a survécu (programme relancé par un service arrêté entre-temps)
+fn kill_survivors(list: &[&Prepared], all: &[vendors::Vendor]) {
+    if !list.iter().any(|p| p.close) {
+        return;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    for p in list.iter().filter(|p| p.close) {
+        for (pid, _, _) in vendor_procs(p.vi, all) {
+            let _ = kill(pid);
+        }
+    }
+}
+
+pub fn apply(id: &str, ids: &[String], close: bool) -> Result<Value, String> {
+    let (vi, all) = vendor(id)?;
+    let mut p = prepare(vi, &all, Some(ids), close);
+    // Validation refusée : ce qui a pu se faire sans droits est quand même noté (relu dans finish)
+    let validated = execute(std::mem::take(&mut p.user), std::mem::take(&mut p.admin))?;
+    if validated {
+        kill_survivors(&[&p], &all);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    let mut j = journal();
+    let r = finish(p, &all, validated, &mut j);
+    save_journal(&j)?;
+    Ok(r)
+}
+
+/// « Tout alléger » : chaque logiciel choisi est fermé et retiré du démarrage de Windows,
+/// avec une seule validation Windows pour l'ensemble
+pub fn apply_all(ids: &[String]) -> Result<Value, String> {
+    let all = vendors::all();
+    let mut list: Vec<Prepared> = Vec::new();
+    for id in ids {
+        let vi = all.iter().position(|v| &v.id == id).ok_or("logiciel inconnu")?;
+        let close = !vendor_procs(vi, &all).is_empty();
+        list.push(prepare(vi, &all, None, close));
+    }
+    let (mut user, mut admin) = (Vec::new(), Vec::new());
+    for p in &mut list {
+        user.append(&mut p.user);
+        admin.append(&mut p.admin);
+    }
+    let validated = execute(user, admin)?;
+    if validated {
+        kill_survivors(&list.iter().collect::<Vec<_>>(), &all);
+    }
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    let mut j = journal();
+    let results: Vec<Value> = list.into_iter().map(|p| finish(p, &all, validated, &mut j)).collect();
+    save_journal(&j)?;
+    Ok(json!({ "cancelled": !validated, "results": results }))
 }
 
 // ---------- Annuler ----------

@@ -1128,7 +1128,7 @@ const fmtDate = s => new Date(s * 1000).toLocaleDateString(LOCALE, { day: 'numer
 
 function vendorActions(v) {
   const log = journal.find(l => l.vendor === v.id);
-  const active = v.startup.filter(s => s.mode === 'actif' || s.mode === 'auto').length;
+  const active = activeStartup(v);
   if (log) {
     const freed = Math.max(0, log.before_bytes - log.after_bytes);
     return h('div', { class: 'vact' },
@@ -1334,6 +1334,81 @@ async function slimWizard(v) {
   draw();
 }
 
+// ----- « Tout alléger » : tous les logiciels de marque d'un coup, une seule validation Windows -----
+
+const activeStartup = v => v.startup.filter(s => s.mode === 'actif' || s.mode === 'auto').length;
+const slimmable = () => (report?.vendors || []).filter(v => v.bytes || activeStartup(v));
+
+function slimAll() {
+  const list = slimmable();
+  if (!list.length) return;
+  const picked = new Set(list.map(v => v.id));
+  const m = modal();
+  const total = () => list.filter(v => picked.has(v.id)).reduce((s, v) => s + (v.bytes || 0), 0);
+
+  const go = async () => {
+    const ids = [...picked];
+    const bar = h('i', { style: 'width:4%' });
+    const prog = h('div', { class: 'prog' }, bar);
+    m.box.replaceChildren(h('div', { class: 'wbusy' }, h('div', {}, 'Allègement de ' + plural(ids.length, 'logiciel', 'logiciels')), prog,
+      h('div', { class: 'wphase' }, 'Fermeture et retrait du démarrage de Windows…'),
+      h('div', { class: 'muted small' }, 'Si Windows demande une validation, cliquez sur « Oui ».')));
+    let k = 0;
+    const tick = setInterval(() => { k++; bar.style.width = Math.min(90, 4 + k * 8) + '%'; }, 700);
+    requestAnimationFrame(() => { bar.style.width = '12%'; });
+    let r;
+    try {
+      r = await nativeInvoke('slim_apply_all', { vendors: ids });
+    } catch (e) {
+      clearInterval(tick);
+      console.error('[PeriphHub]', e);
+      m.close();
+      rescan();
+      return toast('Allègement impossible : ' + e, 'err');
+    }
+    clearInterval(tick);
+    bar.style.width = '100%';
+    prog.classList.add('done');
+    await new Promise(res => setTimeout(res, 550));
+    const results = r.results || [];
+    const freed = results.reduce((s, x) => s + Math.max(0, (x.before_bytes || 0) - (x.after_bytes || 0)), 0);
+    const failed = results.flatMap(x => (x.failed || []).map(f => `${x.name} (${f})`));
+    const big = h('div', { class: 'big' }, freed ? mo(freed) : plural(results.length, 'logiciel allégé', 'logiciels allégés'));
+    m.box.replaceChildren(h('div', { class: 'wdone' },
+      h('div', { class: 'check' }, svgCheck()),
+      freed ? countUp(big, freed, true) : big,
+      h('div', { class: 'wsub' }, freed ? 'de mémoire libérée. Votre PC est plus léger !' : 'Ces logiciels ne démarreront plus avec Windows.'),
+      r.cancelled ? h('p', { class: 'warnline' }, 'Validation Windows refusée : seules les modifications possibles sans elle ont été faites.') : null,
+      failed.length ? h('p', { class: 'warnline' }, 'Pas modifié : ' + failed.join(', ')) : null,
+      h('p', { class: 'muted small' }, 'Besoin d’un logiciel pour un réglage ? « Ouvrir pour un réglage » sur sa carte, puis « Refermer ».'),
+      h('button', { class: 'lg', onclick: m.close }, 'Terminer')));
+    rescan();
+  };
+
+  const draw = () => {
+    m.box.replaceChildren(
+      h('header', { class: 'dhead' }, h('h3', {}, 'Tout alléger'),
+        h('button', { class: 'x', title: 'Fermer', 'aria-label': 'Fermer', onclick: m.close }, '×')),
+      h('div', { class: 'stack' },
+        h('p', { class: 'wlead' }, 'PeriphHub va fermer les logiciels cochés et les empêcher de se relancer avec Windows.'),
+        h('div', { class: 'stack tight' }, list.map(v => {
+          const unsupported = brandDevices(v).some(d => d.status !== 'supported');
+          return h('label', { class: 'wcheck' },
+            h('input', { type: 'checkbox', checked: picked.has(v.id), onchange: e => { if (e.target.checked) picked.add(v.id); else picked.delete(v.id); draw(); } }),
+            h('span', {}, v.name + (v.bytes ? ' · ' + mo(v.bytes) : ''),
+              v.loses ? h('small', {}, 'S’arrête sans lui : ' + (LANG === 'en' && v.loses_en || v.loses)) : null,
+              unsupported ? h('small', {}, 'Un appareil branché n’est pas encore réglable dans PeriphHub : gardez ce logiciel installé pour l’ouvrir à la demande.') : null));
+        })),
+        h('p', { class: 'muted small' }, 'Rien n’est supprimé ni désinstallé. « Annuler l’allègement » sur chaque carte remet tout comme avant.')),
+      h('footer', { class: 'dfoot' },
+        h('span', { class: 'muted small' }, total() ? mo(total()) + ' à libérer' : 'Windows vous demandera peut-être une validation.'),
+        h('div', { class: 'row-inline' },
+          h('button', { class: 'ghost', onclick: m.close }, 'Annuler'),
+          h('button', { class: 'lg', disabled: !picked.size, onclick: go }, 'Tout alléger'))));
+  };
+  draw();
+}
+
 function renderSlim() {
   const box = $('slimBody');
   if (!report) return box.replaceChildren(h('div', { class: 'empty' }, NATIVE ? 'Analyse en cours…' : 'L’analyse ne fonctionne que dans l’appli PeriphHub.'));
@@ -1342,7 +1417,8 @@ function renderSlim() {
     ramHero(),
     h('section', { class: 'block' },
       h('div', { class: 'bhead' }, h('h3', {}, 'Logiciels de marque trouvés'),
-        h('span', { class: 'muted small' }, 'Les réglages enregistrés dans un appareil continuent de fonctionner quand son logiciel est fermé.')),
+        h('span', { class: 'muted small' }, 'Les réglages enregistrés dans un appareil continuent de fonctionner quand son logiciel est fermé.'),
+        slimmable().length > 1 ? h('button', { class: 'lg', onclick: slimAll }, 'Tout alléger') : null),
       report.vendors.length ? h('div', { class: 'vcards' }, report.vendors.map(vendorCard))
         : h('div', { class: 'empty' }, 'Aucun logiciel constructeur connu sur ce PC. Le vôtre manque ? Copiez le rapport et ouvrez un ticket sur GitHub.')));
 }
