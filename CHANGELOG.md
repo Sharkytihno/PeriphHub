@@ -3,6 +3,14 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.1.9
+
+- Allègement : nouveau bouton « Tout alléger ». Il ferme d'un coup les logiciels de marque cochés
+  et les retire du démarrage de Windows, avec une seule validation Windows pour l'ensemble au lieu
+  d'une par logiciel. La fenêtre rappelle, pour chacun, la mémoire qu'il prend, ce qui s'arrête
+  sans lui et s'il faut le garder installé pour un appareil pas encore réglable dans PeriphHub.
+  « Annuler l'allègement » reste disponible sur chaque carte.
+
 ## 2.1.8
 
 - Suppression du conflit et du double onglet Éclairage entre les pilotes HID natifs de PeriphHub
