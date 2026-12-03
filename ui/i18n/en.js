@@ -1302,6 +1302,24 @@ const I18N_EN_T = {
   'pic {}': 'peak {}',
   'Le PC entier tire environ {} W à la prise (estimation : carte mère, mémoire, disques, ventilateurs et pertes de l’alimentation ne sont pas mesurés).': 'The whole PC draws about {} W at the wall (estimate: motherboard, memory, drives, fans and power supply losses are not measured).',
   'Le service des capteurs a rencontré une erreur : {}': 'The sensor service hit an error: {}',
+  // Optimisation matérielle
+  'Optimisation': 'Optimization',
+  'Diagnostic · GPU · Expert': 'Diagnostics · GPU · Expert',
+  'Diagnostic gratuit, optimisation GPU sécurisée et Mode Expert — Watchdog anti-boucle et retour usine 1 clic.': 'Free diagnostics, safe GPU optimization and Expert Mode — anti-loop Watchdog and 1-click factory reset.',
+  'Retour usine 1 clic': '1-click factory reset',
+  'Palier 1 · Diagnostic & Gains gratuits': 'Tier 1 · Diagnostics & Free Gains',
+  'Palier 2 · Optimisation GPU': 'Tier 2 · GPU Optimization',
+  'Palier 3 · Mode Expert (CPU & RAM)': 'Tier 3 · Expert Mode (CPU & RAM)',
+  '0 risque garantie': '0 warranty risk',
+  'Débloqué': 'Unlocked',
+  'Avertissement requis': 'Disclaimer required',
+  'Verrouillé': 'Locked',
+  'Verrouiller / révoquer': 'Lock / revoke',
+  'Remettre GPU d’usine': 'Reset GPU to factory',
+  'Activer le service (1 validation Windows)': 'Enable service (1 Windows prompt)',
+  'Réarmer (validation UAC)': 'Rearm (UAC prompt)',
+  'Conserver ce mode': 'Keep this mode',
+  'Arrêter': 'Stop',
 };
 
 // Plurals and sentences assembled from pieces

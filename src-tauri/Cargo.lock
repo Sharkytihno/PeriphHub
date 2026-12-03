@@ -2560,6 +2560,8 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tune-core",
+ "tune-helper",
  "webview2-com",
  "windows",
  "windows-sys 0.61.2",
@@ -4292,6 +4294,26 @@ name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+
+[[package]]
+name = "tune-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "tune-helper"
+version = "0.1.0"
+dependencies = [
+ "libloading 0.8.9",
+ "serde",
+ "serde_json",
+ "tune-core",
+ "windows-sys 0.61.2",
+ "winreg",
+]
 
 [[package]]
 name = "typed-path"

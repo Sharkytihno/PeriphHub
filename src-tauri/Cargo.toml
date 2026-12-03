@@ -23,6 +23,8 @@ hidapi = { version = "2", default-features = false, features = ["windows-native"
 libloading = "0.8"
 sha2 = "0.10"
 winreg = "0.56"
+tune-core = { path = "crates/tune-core" }
+tune-helper = { path = "crates/tune-helper" }
 # Son, webcams et manettes : API Windows (COM). Même version que celle qu'embarque déjà Tauri.
 windows = { version = "0.62", features = [
   "ApplicationModel",

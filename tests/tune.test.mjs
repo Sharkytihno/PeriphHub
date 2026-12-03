@@ -1,0 +1,223 @@
+// Tests unitaires de l'interface Optimisation (ui/js/tune.js) :
+// disclaimer légal versionné, non-destruction DOM en polling live, bornes dures CPU, C2 sans bios_default client,
+// alerte Watchdog, confirmation 15 s Hz, persistance opt-in (I13).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+
+function createMiniDom() {
+  const byId = new Map();
+  function makeEl(tag, props = {}, children = []) {
+    const el = {
+      tagName: tag.toUpperCase(),
+      id: props.id || '',
+      className: props.class || '',
+      textContent: '',
+      children: [],
+      hidden: false,
+      disabled: !!props.disabled,
+      checked: !!props.checked,
+      value: props.value ?? '',
+      style: '',
+      classList: {
+        set: new Set((props.class || '').split(/\s+/).filter(Boolean)),
+        add(c) { this.set.add(c); },
+        remove(c) { this.set.delete(c); },
+        contains(c) { return this.set.has(c); },
+      },
+      append(...items) {
+        for (const it of items.flat()) {
+          if (it == null || it === false) continue;
+          if (typeof it === 'string') {
+            this.textContent += it;
+          } else {
+            this.children.push(it);
+          }
+        }
+      },
+      querySelector() { return null; },
+      ...props,
+    };
+    if (el.id) byId.set(el.id, el);
+    el.append(...children);
+    return el;
+  }
+  const h = (tag, props = {}, ...children) => makeEl(tag, props, children);
+  for (const id of ['tune', 'tuneBody', 'tuneAlerts', 'tuneStatus', 'tuneBadge', 'tuneRefresh', 'tuneRollback']) {
+    makeEl('div', { id });
+  }
+  return { byId, h, $: id => byId.get(id) || null };
+}
+
+function loadTuneEnv(invokeImpl) {
+  const { h, $ } = createMiniDom();
+  const toasts = [];
+  const ctx = {
+    h,
+    $,
+    document: { querySelector: () => null },
+    setStatus: () => {},
+    toast: (msg, kind = 'ok') => toasts.push({ msg, kind }),
+    nativeInvoke: invokeImpl,
+    setInterval: () => 42,
+    clearInterval: () => {},
+    console,
+    Math,
+    Number,
+    String,
+    Array,
+    Promise,
+    Error,
+  };
+  ctx.globalThis = ctx;
+  const code = fs.readFileSync(path.resolve('ui/js/tune.js'), 'utf8');
+  vm.runInNewContext(code, ctx, { filename: 'ui/js/tune.js' });
+  return { api: ctx.__tuneTest, $, toasts };
+}
+
+function collectText(el) {
+  if (!el) return '';
+  return (el.textContent || '') + ' ' + (el.children || []).map(collectText).join(' ');
+}
+
+function findButtons(el, out = []) {
+  if (!el) return out;
+  if (el.tagName === 'BUTTON') out.push(el);
+  for (const c of el.children || []) findButtons(c, out);
+  return out;
+}
+
+test('Optimisation : bornes dures CPU AMD refusent toute valeur positive et persistance GPU est opt-in', () => {
+  const { api } = loadTuneEnv(async () => ({}));
+  assert.equal(api.tuneClampAmdCo(15), 0);
+  assert.equal(api.tuneClampAmdCo(1), 0);
+  assert.equal(api.tuneClampAmdCo(-27), -27);
+  assert.equal(api.tuneClampAmdCo(-99), -50);
+  assert.equal(api.tuneUi.persistGpu, false, 'la persistance GPU au boot doit être décochée par défaut (I13)');
+});
+
+test('Optimisation : Palier 2 verrouillé si disclaimer non accepté ou version expirée', async () => {
+  const { api, $ } = loadTuneEnv(async cmd => {
+    if (cmd === 'tune_info') {
+      return {
+        privileged_ready: false,
+        state: { disclaimer: { tier2_gpu_accepted: true, tier2_version: 1, tier3_expert_accepted: false }, alert_banner: null },
+        notices: {
+          tier2: { version: 2, title: 'Avertissement GPU', summary: 'Garantie', clauses: ['Clause 1'], checkbox_label: 'J’accepte' },
+          tier3: { version: 2, title: 'Avertissement Expert', summary: 'CPU', clauses: ['Clause 2'], checkbox_label: 'J’accepte' },
+        },
+      };
+    }
+    if (cmd === 'tune_diag') {
+      return { report: { score: 90, summary: 'OK', findings: [], free_gains_count: 0, warnings_count: 0 }, input: {}, gpus: [], cpu: {}, gpu_presets: [] };
+    }
+    return null;
+  });
+
+  await api.tuneLoadAll(false);
+  assert.equal(api.tuneIsTier2Accepted(), false, 'version 1 doit être rejetée quand la notice est en version 2');
+  api.tuneUi.tier = 2;
+  api.renderTune();
+
+  const text = collectText($('tuneBody'));
+  assert.match(text, /Avertissement GPU/);
+  const btns = findButtons($('tuneBody'));
+  const acceptBtn = btns.find(b => collectText(b).includes('Accepter et débloquer le Palier 2'));
+  assert.ok(acceptBtn, 'bouton d’acceptation présent');
+  assert.equal(acceptBtn.disabled, true, 'bouton désactivé tant que la case n’est pas cochée');
+});
+
+test('Optimisation : updateTuneLive met à jour les métriques sans détruire les cases/curseurs du DOM', async () => {
+  const { api, $ } = loadTuneEnv(async cmd => {
+    if (cmd === 'tune_info') {
+      return {
+        privileged_ready: true,
+        state: { disclaimer: { tier2_gpu_accepted: true, tier2_version: 2 }, alert_banner: null },
+        notices: { tier2: { version: 2 }, tier3: { version: 2 } },
+      };
+    }
+    if (cmd === 'tune_diag') {
+      return {
+        report: { score: 95, summary: 'OK', findings: [], free_gains_count: 0, warnings_count: 0 },
+        input: {},
+        gpus: [{ vendor: 'amd', name: 'Test Radeon GPU', driver_version: '32.0', total_vram_mb: 16384, tuning_supported: true }],
+        cpu: {},
+        gpu_presets: [],
+      };
+    }
+    return null;
+  });
+
+  await api.tuneLoadAll(false);
+  api.tuneUi.tier = 2;
+  api.renderTune();
+  const initialChildrenRef = $('tuneBody').children[1];
+  api.tuneUi.metrics = { usage_pct: 99, gpu_clock_mhz: 2800, temp_edge_c: 55, temp_hotspot_c: 72, power_w: 258 };
+  api.updateTuneLive();
+
+  assert.equal($('tuneBody').children[1], initialChildrenRef, 'le DOM parent ne doit pas être détruit par le polling live');
+  assert.match(collectText($('tuneLiveMetrics')), /258 W/);
+  assert.match(collectText($('tuneLiveMetrics')), /72 °C/);
+});
+
+test('Optimisation : tuneApplyAmdCo n’envoie jamais bios_default depuis le client (C2)', async () => {
+  const calls = [];
+  const { api } = loadTuneEnv(async (cmd, args) => {
+    calls.push({ cmd, args });
+    if (cmd === 'tune_info') return { privileged_ready: true, state: { disclaimer: {} }, notices: { tier2: { version: 2 }, tier3: { version: 2 } } };
+    if (cmd === 'tune_diag') return { report: { score: 100, summary: 'OK', findings: [] }, input: {}, gpus: [], cpu: {}, gpu_presets: [] };
+    return { ok: true, message: 'OK' };
+  });
+
+  api.tuneUi.amdCoAll = -20;
+  await api.tuneApplyAmdCo(8);
+  const cpuCall = calls.find(c => c.cmd === 'tune_apply_cpu');
+  assert.ok(cpuCall);
+  assert.equal(cpuCall.args.target.bios_default, undefined, 'bios_default ne doit jamais provenir du client');
+  assert.deepEqual(cpuCall.args.target.target.per_core, Array(8).fill(-20));
+});
+
+test('Optimisation : bandeau Watchdog affiché + badge ! quand un profil est désactivé', async () => {
+  const { api, $ } = loadTuneEnv(async cmd => {
+    if (cmd === 'tune_info') {
+      return {
+        privileged_ready: true,
+        state: {
+          disclaimer: { tier2_gpu_accepted: true, tier2_version: 2, tier3_expert_accepted: false },
+          alert_banner: { at: '2026-12-03T12:00:00Z', scope: 'gpu', reason: 'pilote GPU changé' },
+        },
+        notices: { tier2: { version: 2 }, tier3: { version: 2 } },
+      };
+    }
+    if (cmd === 'tune_diag') {
+      return { report: { score: 85, summary: 'OK', findings: [], free_gains_count: 0, warnings_count: 0 }, input: {}, gpus: [], cpu: {}, gpu_presets: [] };
+    }
+    return null;
+  });
+
+  await api.tuneLoadAll(false);
+  assert.equal($('tuneBadge').hidden, false);
+  assert.equal($('tuneBadge').textContent, '!');
+  const alertText = collectText($('tuneAlerts'));
+  assert.match(alertText, /Watchdog anti-boucle activé \(GPU\)/);
+  assert.match(alertText, /pilote GPU changé/);
+});
+
+test('Optimisation : annulation confirmation 15 s fréquence écran restaure la fréquence précédente', async () => {
+  const calls = [];
+  const { api } = loadTuneEnv(async (cmd, args) => {
+    calls.push({ cmd, args });
+    if (cmd === 'tune_info') return { privileged_ready: true, state: { disclaimer: {} }, notices: { tier2: { version: 2 }, tier3: { version: 2 } } };
+    if (cmd === 'tune_diag') return { report: { score: 100, summary: 'OK', findings: [] }, input: {}, gpus: [], cpu: {}, gpu_presets: [] };
+    return { ok: true };
+  });
+
+  api.tuneStartDisplayHzConfirm('\\\\.\\DISPLAY1', 60, 240);
+  await api.tuneConfirmDisplayHz(false);
+  const fixCall = calls.find(c => c.cmd === 'tune_fix_action');
+  assert.ok(fixCall);
+  assert.equal(fixCall.args.value, 60);
+  assert.equal(fixCall.args.persist, true);
+});

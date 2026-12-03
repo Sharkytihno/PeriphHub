@@ -30,6 +30,7 @@ mod taskbar;
 mod usage;
 mod thx;
 mod toast;
+mod tune;
 mod update;
 mod vendors;
 mod watchdog;
@@ -216,6 +217,199 @@ async fn sensors_admin(action: String) -> Result<bool, String> {
     .await
 }
 
+// Optimisation / Diagnostic / Tuning matériel sécurisé (3 paliers + Watchdog v2.2)
+#[tauri::command]
+async fn tune_info() -> Result<Value, String> {
+    blocking(|| Ok(tune::info())).await
+}
+
+#[tauri::command]
+async fn tune_diag() -> Result<Value, String> {
+    blocking(tune::run_diag).await
+}
+
+#[tauri::command]
+async fn tune_service_admin(action: String) -> Result<bool, String> {
+    blocking(move || {
+        if !matches!(action.as_str(), "install" | "uninstall") {
+            return Err("action inconnue".into());
+        }
+        let code = match tune::elevate_tune_service(&action)? {
+            None => return Ok(false),
+            Some(c) => c,
+        };
+        match code {
+            0 => Ok(true),
+            1 => Err("module d'optimisation incomplet ou modifié : recompilez ou réinstallez PeriphHub".into()),
+            2 => Err("copie ou durcissement ACL dans Program Files / ProgramData impossible".into()),
+            3 => Err("installation du pilote signé PawnIO impossible".into()),
+            4 => Err("création ou démarrage du service PeriphHubTuneSvc impossible".into()),
+            6 => Err("le service a été supprimé mais le retour arrière machine est incomplet (sauvegardes de reprise conservées)".into()),
+            7 => Err("le dossier Program Files\\PeriphHub-Tune n'a pas pu être supprimé complètement".into()),
+            8 => Err("le service PeriphHubTuneSvc n'a pas pu être arrêté dans le délai imparti : désinstallation annulée".into()),
+            c => Err(format!("échec installation/désinstallation service (code {c})")),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn tune_accept_disclaimer(tier: u8, admin_ack: bool) -> Result<Value, String> {
+    blocking(move || tune::accept_disclaimer_action(tier, admin_ack)).await
+}
+
+#[tauri::command]
+async fn tune_revoke_disclaimer() -> Result<Value, String> {
+    blocking(|| {
+        if tune_helper::win::is_admin() || openrgb_service::state(tune::SERVICE).is_some() {
+            tune::privileged_command(&serde_json::json!({ "op": "revoke_disclaimer" }))
+        } else {
+            let st = tune_helper::ops::revoke_disclaimer_locked()?;
+            Ok(serde_json::json!({ "ok": true, "state": st }))
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn tune_fix_action(
+    guard: State<'_, tune::DisplayRevertGuard>,
+    action: String,
+    param: Option<String>,
+    value: Option<u32>,
+    persist: Option<bool>,
+) -> Result<Value, String> {
+    let persist_flag = persist.unwrap_or(false);
+    if action == "fix_display_hz" && persist_flag {
+        guard.disarm();
+    }
+    let res = blocking(move || match action.as_str() {
+        "fix_mouse_accel_off" => Ok((
+            serde_json::json!({ "ok": true, "message": tune_helper::ops::fix_mouse_accel_off()? }),
+            None,
+        )),
+        "fix_freesync_on" => {
+            let mon = param.ok_or("nom d'écran manquant")?;
+            Ok((
+                serde_json::json!({ "ok": true, "message": tune_helper::ops::fix_freesync_on(&mon)? }),
+                None,
+            ))
+        }
+        "fix_display_hz" => {
+            let dev = param.ok_or("identifiant d'écran manquant")?;
+            let hz = value.ok_or("fréquence cible manquante")?;
+            let (msg, prev_hz) = tune_helper::ops::apply_display_hz(&dev, hz, persist_flag)?;
+            let arm = (!persist_flag).then_some((dev, prev_hz));
+            Ok((serde_json::json!({ "ok": true, "message": msg }), arm))
+        }
+        "fix_usb_epm_off" => Ok((
+            tune::privileged_command(&serde_json::json!({ "op": "fix_usb_epm_off" }))?,
+            None,
+        )),
+        other => Err(format!("action Palier 1 inconnue : {other}")),
+    })
+    .await?;
+    if let Some((dev, prev_hz)) = res.1 {
+        guard.arm(dev, prev_hz);
+    }
+    Ok(res.0)
+}
+
+#[tauri::command]
+async fn tune_gpu_metrics(vendor: Option<String>) -> Result<Value, String> {
+    blocking(move || {
+        let v = match vendor.as_deref() {
+            Some("amd") => Some(tune_helper::gpu::GpuVendor::Amd),
+            Some("nvidia") => Some(tune_helper::gpu::GpuVendor::Nvidia),
+            Some("intel") => Some(tune_helper::gpu::GpuVendor::Intel),
+            _ => None,
+        };
+        let m = tune_helper::gpu::read_metrics_for(v)?;
+        serde_json::to_value(m).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn tune_apply_gpu(target: tune_core::state::GpuProfileTarget, profile_name: String, persist: bool) -> Result<Value, String> {
+    blocking(move || tune::apply_gpu_action(target, profile_name, persist)).await
+}
+
+#[tauri::command]
+async fn tune_reset_gpu(vendor: Option<String>) -> Result<Value, String> {
+    blocking(move || {
+        let gpus = tune_helper::gpu::detect_all_gpus();
+        let selected = match vendor.as_deref() {
+            Some("amd") => gpus.into_iter().find(|g| g.vendor == tune_helper::gpu::GpuVendor::Amd),
+            Some("nvidia") => gpus.into_iter().find(|g| g.vendor == tune_helper::gpu::GpuVendor::Nvidia),
+            Some("intel") => gpus.into_iter().find(|g| g.vendor == tune_helper::gpu::GpuVendor::Intel),
+            _ => gpus.into_iter().next(),
+        }
+        .ok_or("Aucun GPU compatible détecté")?;
+        if !selected.tuning_supported {
+            return Err(selected.beta_note.unwrap_or_else(|| {
+                "La remise usine matérielle est désactivée pour ce GPU tant que non qualifiée en bêta.".into()
+            }));
+        }
+        let _gpu_lock = tune_helper::win::GpuSessionLock::acquire(10_000)?;
+        let out = tune_helper::gpu::reset_factory_verified_for_pnp(selected.vendor, Some(&selected.pnp_id));
+        if out.verified && selected.vendor == tune_helper::gpu::GpuVendor::Amd {
+            let bp = tune_helper::win::user_backup_path();
+            if let Some(mut bak) = tune_core::backup::OriginalBackup::load_strict(&bp)? {
+                bak.clear_gpu_modified();
+                bak.save_atomic(&bp)?;
+            }
+        }
+        serde_json::to_value(out).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn tune_apply_cpu(target: tune_core::state::CpuProfileTarget, persist: bool) -> Result<Value, String> {
+    blocking(move || tune::apply_cpu_action(target, persist)).await
+}
+
+#[tauri::command]
+async fn tune_rearm(target: String) -> Result<Value, String> {
+    blocking(move || tune::rearm_action(&target)).await
+}
+
+#[tauri::command]
+async fn tune_rollback_all() -> Result<Value, String> {
+    blocking(tune::rollback_all_action).await
+}
+
+#[tauri::command]
+fn tune_bench_start(
+    bm: State<'_, tune::BenchManager>,
+    mode: String,
+    seconds: u32,
+    iters: Option<u32>,
+    vram_mb: Option<u32>,
+    ram_mb: Option<u32>,
+    slot: Option<String>,
+) -> Result<(), String> {
+    bm.start(
+        mode,
+        seconds,
+        iters.unwrap_or(4096),
+        vram_mb.unwrap_or(1024),
+        ram_mb.unwrap_or(0),
+        slot.unwrap_or_else(|| "standalone".into()),
+    )
+}
+
+#[tauri::command]
+fn tune_bench_status(bm: State<'_, tune::BenchManager>) -> tune::BenchStatus {
+    bm.status()
+}
+
+#[tauri::command]
+fn tune_bench_stop(bm: State<'_, tune::BenchManager>) {
+    bm.stop();
+}
+
 #[tauri::command]
 async fn openrgb_color(index: u32, rgb: [u8; 3]) -> Result<(), String> {
     blocking(move || openrgb::set_color(index, rgb)).await
@@ -392,6 +586,10 @@ fn main() {
     if args.len() == 3 && args[1] == "--sensors-service" {
         std::process::exit(sensors::elevated_main(&args[2]));
     }
+    // Instance administrateur : service d'optimisation et Watchdog v2.2 (tune.rs)
+    if (args.len() == 3 || args.len() == 4) && args[1] == "--tune-service" {
+        std::process::exit(tune::elevated_main(&args[2], args.get(3).map(|s| s.as_str())));
+    }
     // `--scan` : affiche l'analyse en JSON dans la console (tests, rapports de bug)
     if std::env::args().any(|a| a == "--scan") {
         // l'exe de version finale n'a pas de console : on se rattache à celle qui l'a lancé
@@ -412,6 +610,8 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(hid::Hid::default())
         .manage(ThxWorker::new())
+        .manage(tune::BenchManager::default())
+        .manage(tune::DisplayRevertGuard::default())
         .setup(move |app| {
             let h = app.handle();
             if let Err(e) = background::tray(h) {
@@ -464,6 +664,21 @@ fn main() {
             sensors_info,
             sensors_fan,
             sensors_admin,
+            tune_info,
+            tune_diag,
+            tune_service_admin,
+            tune_accept_disclaimer,
+            tune_revoke_disclaimer,
+            tune_fix_action,
+            tune_gpu_metrics,
+            tune_apply_gpu,
+            tune_reset_gpu,
+            tune_apply_cpu,
+            tune_rearm,
+            tune_rollback_all,
+            tune_bench_start,
+            tune_bench_status,
+            tune_bench_stop,
             openrgb_color_all,
             openrgb_resize,
             openrgb_mode,

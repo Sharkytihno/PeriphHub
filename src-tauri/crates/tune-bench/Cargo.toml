@@ -1,0 +1,20 @@
+[package]
+name = "tune-bench"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Moteur natif de stress et benchmark GPU DX12 (multi-in-flight), CPU et RAM sans pagination pour PeriphHub"
+
+[[bin]]
+name = "PeriphHubBench"
+path = "src/main.rs"
+
+[dependencies]
+pollster = "1.0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "wgsl"] }
+windows-sys = { version = "0.61", features = [
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+] }

@@ -75,6 +75,44 @@
   ${AndIf} ${FileExists} "$PROGRAMFILES64\PeriphHub-Sensors\PeriphHubSensors.exe"
     ExecShellWait "runas" "$INSTDIR\${MAINBINARYNAME}.exe" "--sensors-service uninstall" SW_HIDE
   ${EndIf}
+  ; Optimisation & Watchdog : remet d'abord un éventuel GPU AMD géré aux valeurs d'usine en session utilisateur (N6),
+  ; puis vérifie la présence réelle du service PeriphHubTuneSvc (sc.exe query) ou du dossier installé,
+  ; exécute la désinstallation privilégiée et BLOQUE la désinstallation (MessageBox + Abort) si le service survit.
+  ${If} $UpdateMode <> 1
+  ${AndIf} ${FileExists} "$INSTDIR\resources\tune\PeriphHubTune.exe"
+    ExecWait '"$INSTDIR\resources\tune\PeriphHubTune.exe" --rollback-user' $0
+    ${If} $0 <> 0
+      DetailPrint "Avertissement : remise usine GPU/session utilisateur incomplète (code $0)."
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Avertissement : la remise usine GPU/session utilisateur est incomplète (code $0). Vérifiez vos réglages GPU dans Adrenalin ou relancez le retour usine."
+    ${EndIf}
+  ${EndIf}
+  ${If} $UpdateMode <> 1
+    ExpandEnvStrings $2 "%ProgramData%"
+    nsExec::ExecToStack '"$SYSDIR\sc.exe" query PeriphHubTuneSvc'
+    Pop $0
+    Pop $1
+    ${If} $0 <> 1060
+    ${OrIf} ${FileExists} "$PROGRAMFILES64\PeriphHub-Tune\PeriphHubTune.exe"
+    ${OrIf} ${FileExists} "$2\PeriphHub\Tune\state.json"
+    ${OrIf} ${FileExists} "$2\PeriphHub\Tune\backup-machine.json"
+      ExecShellWait "runas" "$INSTDIR\${MAINBINARYNAME}.exe" "--tune-service uninstall" SW_HIDE
+      nsExec::ExecToStack '"$SYSDIR\sc.exe" query PeriphHubTuneSvc'
+      Pop $0
+      Pop $1
+      ${If} $0 <> 1060
+        MessageBox MB_ICONSTOP|MB_OK "Désinstallation interrompue : le service système PeriphHubTuneSvc n'a pas pu être supprimé (code sc=$0). Utilisez le bouton de désinstallation dans PeriphHub -> Optimisation ou réessayez en acceptant l'élévation UAC afin d'éviter un service orphelin."
+        Abort
+      ${EndIf}
+      ${If} ${FileExists} "$2\PeriphHub\Tune\state.json"
+      ${OrIf} ${FileExists} "$2\PeriphHub\Tune\backup-machine.json"
+        MessageBox MB_ICONSTOP|MB_OK "Désinstallation interrompue : le retour arrière machine est incomplet (state.json / backup-machine.json conservés pour reprise). Lancez « Retour usine 1 clic » dans PeriphHub ou redémarrez le PC avant de désinstaller."
+        Abort
+      ${EndIf}
+      ${If} ${FileExists} "$PROGRAMFILES64\PeriphHub-Tune\PeriphHubTune.exe"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "Avertissement : le service PeriphHubTuneSvc est supprimé mais le dossier $PROGRAMFILES64\PeriphHub-Tune n'a pas encore pu être effacé (un fichier est peut-être en cours de libération)."
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL

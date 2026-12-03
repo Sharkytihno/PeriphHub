@@ -1,0 +1,33 @@
+[package]
+name = "tune-helper"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Backends matériels natifs (ADLX, NVML, IGCL, PawnIO SMU/MSR), Win32 et service Watchdog v2.1+ pour PeriphHub"
+
+[[bin]]
+name = "PeriphHubTune"
+path = "src/main.rs"
+
+[dependencies]
+tune-core = { path = "../tune-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.8"
+winreg = "0.56"
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_EventLog",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_Power",
+  "Win32_System_Services",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }

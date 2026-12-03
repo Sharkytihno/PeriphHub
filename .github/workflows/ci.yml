@@ -43,9 +43,21 @@ jobs:
       - name: Températures (LibreHardwareMonitor, empreintes vérifiées, compilé avec le csc de Windows)
         shell: pwsh
         run: ./scripts/fetch-sensors.ps1
+      - name: Optimisation matérielle (PeriphHubTune & PeriphHubBench)
+        shell: pwsh
+        run: ./scripts/build-tune.ps1
+      - name: Clippy & tests tune-core
+        working-directory: src-tauri/crates/tune-core
+        run: cargo clippy --all-targets -- -D warnings && cargo test --locked
+      - name: Clippy & tests tune-helper
+        working-directory: src-tauri/crates/tune-helper
+        run: cargo clippy --all-targets -- -D warnings && cargo test --locked
+      - name: Clippy & tests tune-bench
+        working-directory: src-tauri/crates/tune-bench
+        run: cargo clippy --all-targets -- -D warnings && cargo test --locked
       - name: Clippy
         working-directory: src-tauri
         run: cargo clippy --all-targets -- -D warnings
       - name: Tests Rust (Core Audio, DirectShow, garde-fous)
         working-directory: src-tauri
-        run: cargo test
+        run: cargo test --locked

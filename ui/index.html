@@ -35,6 +35,10 @@
       <svg class="ic" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>
       <span class="nl">Températures<small id="tempsSub">Processeur, carte mère</small></span>
     </button>
+    <button data-tab="tune">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 12 19 5"/><path d="M16 5h3v3"/><circle cx="12" cy="12" r="2"/></svg>
+      <span class="nl">Optimisation<small id="tuneSub">Diagnostic · GPU · Expert</small></span><span class="badge" id="tuneBadge" hidden></span>
+    </button>
 
     <div class="ngroup" id="devGroup" hidden>Mes appareils</div>
     <button data-tab="mouse" hidden>
@@ -89,6 +93,22 @@
       <div id="tempsBody"></div>
       <div id="fanCtl"></div>
       <div id="tempsFoot"></div>
+    </section>
+
+    <section class="page" id="tune" hidden>
+      <header class="phead">
+        <div class="ptitle">
+          <h2>Optimisation</h2>
+          <div class="muted small">Diagnostic gratuit, optimisation GPU sécurisée et Mode Expert — Watchdog anti-boucle et retour usine 1 clic.</div>
+        </div>
+        <div class="pact">
+          <span class="status" id="tuneStatus"></span>
+          <button class="ghost" id="tuneRefresh">Actualiser</button>
+          <button class="ghost tune-danger-btn" id="tuneRollback">Retour usine 1 clic</button>
+        </div>
+      </header>
+      <div id="tuneAlerts"></div>
+      <div id="tuneBody"></div>
     </section>
 
     <section class="page" id="mouse">
@@ -163,6 +183,7 @@
   <script src="js/drivers/openrgb.js" defer></script>
   <script src="js/sensors.js" defer></script>
   <script src="js/fancontrol.js" defer></script>
+  <script src="js/tune.js" defer></script>
   <script src="js/shell.js" defer></script>
 </body>
 </html>

@@ -79,6 +79,8 @@ function showTab(name) {
   if (name === 'slim') renderSlim();
   // Températures : lecture immédiate puis toutes les 2 s tant que la page reste ouverte (js/sensors.js)
   if (name === 'temps' && typeof sensorsPoll === 'function') sensorsPoll();
+  // Optimisation : diagnostic, GPU, Mode Expert et Watchdog (js/tune.js)
+  if (name === 'tune' && typeof tuneOpen === 'function') tuneOpen();
   refreshHome();
 }
 for (const b of document.querySelectorAll('nav [data-tab]')) b.onclick = () => showTab(b.dataset.tab);
