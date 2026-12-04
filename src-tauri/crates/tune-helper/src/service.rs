@@ -582,10 +582,13 @@ pub fn is_trusted_client_exe(raw_path: &str, owner_profile_dir: Option<&str>) ->
         }
     }
     #[cfg(debug_assertions)]
-    if low.ends_with(r"\target\debug\periphhub.exe") || low.ends_with(r"\target\release\periphhub.exe") {
-        return true;
+    {
+        low.ends_with(r"\target\debug\periphhub.exe") || low.ends_with(r"\target\release\periphhub.exe")
     }
-    false
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
 }
 
 /// Lecture asynchrone avec délai strict (3 s) et annulation `CancelIoEx` (I20 / N3).
