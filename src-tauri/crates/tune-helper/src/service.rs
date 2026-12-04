@@ -461,6 +461,8 @@ fn verify_pipe_client(h: HANDLE) -> Result<AuthenticatedClient, String> {
     let sid = read_token_sid(tok);
     let session_id = read_token_session_id(tok);
     unsafe { CloseHandle(tok) };
+    // Revenir immédiatement au contexte SYSTEM avant tout accès fichier/registre (SECURITY_IDENTIFICATION interdit l'ouverture de fichiers !)
+    drop(_imp_guard);
 
     let sid = sid.ok_or_else(|| "SID client introuvable".to_string())?;
     let session_id = session_id.ok_or_else(|| "session client introuvable".to_string())?;
