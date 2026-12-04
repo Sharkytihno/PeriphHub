@@ -30,6 +30,8 @@ Copy-Item (Join-Path $root 'src-tauri/resources/openrgb') (Join-Path $stage 'res
 Copy-Item (Join-Path $root 'src-tauri/resources/PawnIO_setup.exe') (Join-Path $stage 'resources')
 New-Item -ItemType Directory -Force (Join-Path $stage 'resources/sensors') | Out-Null
 Copy-Item (Join-Path $root 'src-tauri/resources/sensors/*') (Join-Path $stage 'resources/sensors') -Include *.dll,*.exe
+New-Item -ItemType Directory -Force (Join-Path $stage 'resources/tune') | Out-Null
+Copy-Item (Join-Path $root 'src-tauri/resources/tune/*') (Join-Path $stage 'resources/tune') -Include *.exe
 
 # Logos demandés par Windows, tirés de l'icône de l'appli
 $src = [System.Drawing.Image]::FromFile((Join-Path $root 'src-tauri/icons/icon.png'))

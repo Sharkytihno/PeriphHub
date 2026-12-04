@@ -3,6 +3,13 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.2.0
+
+- Nouveau module **Optimisation** tout-en-un, 100 % natif Rust (`PeriphHubTune.exe` et `PeriphHubBench.exe`) :
+  - **Palier 1 — Diagnostic gratuit (lecture seule, sans risque)** : analyse en < 10 s de la carte mère, du BIOS, de la RAM DDR4/DDR5 (SMBIOS Type 17, profils XMP/EXPO), des écrans (fréquence et FreeSync/VRR), du réseau, de la veille USB, de l'accélération souris, de la stabilité Windows (Kernel-Power 41, WHEA 18/19, TDR GPU WER) et des tâches de tuning tierces en conflit, avec correctifs réversibles 1 clic (fréquence écran avec garde-fou 16 s, FreeSync, accélération souris, veille USB).
+  - **Palier 2 — Optimisation GPU sécurisée & banc d'essai intégré** : sous-tension et limitation de puissance AMD Radeon ADLX 1.5 vérifiées par relecture (jamais d'overclocking positif), benchmarks isolés DirectX 12 (`gpu-compute`, `gpu-transient` avec contre-vérification CPU, `gpu-vram` 100 % couvert), CPU cœur-par-cœur et comparaison avant/après honnête.
+  - **Palier 3 — Mode Expert CPU & Watchdog anti-boucle** : Curve Optimizer AMD Ryzen Granite Ridge (Zen 5, 8 cœurs) via PawnIO signé, service Windows privilégié `PeriphHubTuneSvc` durci (ACL, canal nommé authentifié, verrou fichier exclusif `SY/BA`), surveillance WHEA 10 min post-démarrage, détection de changement matériel/BIOS/pilote, et bouton **Retour usine 1 clic** avec nettoyage vérifié à la désinstallation.
+
 ## 2.1.9
 
 - Allègement : nouveau bouton « Tout alléger ». Il ferme d'un coup les logiciels de marque cochés
