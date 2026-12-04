@@ -3,6 +3,10 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.2.1
+
+- Optimisation : corrige une erreur de communication avec le service privilégié `PeriphHubTuneSvc` (« réponse service illisible : EOF » lors d'actions comme la désactivation de la veille USB) en relâchant l'impersonation `SECURITY_IDENTIFICATION` avant la lecture de `state.json`.
+
 ## 2.2.0
 
 - Nouveau module **Optimisation** tout-en-un, 100 % natif Rust (`PeriphHubTune.exe` et `PeriphHubBench.exe`) :
