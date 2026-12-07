@@ -221,3 +221,20 @@ test('Optimisation : annulation confirmation 15 s fréquence écran restaure la 
   assert.equal(fixCall.args.value, 60);
   assert.equal(fixCall.args.persist, true);
 });
+
+test('Optimisation : détection qualification matériel (RTX / Intel) et masquage si déjà qualifié', async () => {
+  const { api } = loadTuneEnv(async () => ({ ok: true }));
+  const q1 = api.tuneNeedsQualification({
+    gpus: [{ vendor: 'nvidia', name: 'NVIDIA GeForce RTX 5070', tuning_supported: false, hardware_beta_required: true }],
+    cpu: { vendor: 'amd', name: 'AMD Ryzen 7 7800X3D', co_supported: false, pl_supported: false },
+  });
+  assert.equal(q1.needed, true);
+  assert.equal(q1.hasSoftGpuTest, true);
+  assert.equal(q1.labels.length, 2);
+
+  const q2 = api.tuneNeedsQualification({
+    gpus: [{ vendor: 'amd', name: 'AMD Radeon RX 9000 Test', tuning_supported: true, hardware_beta_required: false }],
+    cpu: { vendor: 'amd', name: 'AMD Ryzen 9000 Test CPU', co_supported: true, pl_supported: false },
+  });
+  assert.equal(q2.needed, false);
+});

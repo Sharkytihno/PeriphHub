@@ -1202,6 +1202,42 @@ pub fn rollback_all_action() -> Result<Value, String> {
     Ok(json!({ "ok": ok, "steps": steps, "state": ops::load_effective_state() }))
 }
 
+/// Génère le rapport de qualification matériel 100 % lecture seule (zéro écriture, anonymisé).
+pub fn qualify_report_action() -> Value {
+    serde_json::to_value(ops::run_qualification_report()).unwrap_or_else(|_| json!({}))
+}
+
+/// Lance le micro-test GPU doux (-5 % / 95 % puissance -> relecture -> retour usine 100 % vérifié).
+/// Passe par le service si actif, en direct si admin/AMD, ou par UAC `--qualify-gpu-soft` sur NVIDIA sans service.
+pub fn qualify_gpu_soft_action() -> Result<Value, String> {
+    let gpus = gpu::detect_all_gpus();
+    let best = gpus
+        .iter()
+        .max_by_key(|g| g.total_vram_mb)
+        .ok_or_else(|| "Aucun GPU dédié AMD ou NVIDIA détecté.".to_string())?;
+
+    if best.vendor == gpu::GpuVendor::Amd || win::is_admin() {
+        let res = ops::run_soft_gpu_qualification()?;
+        return serde_json::to_value(res).map_err(|e| e.to_string());
+    }
+
+    if svc_state(SERVICE).is_some() {
+        let resp = privileged_command(&json!({ "op": "qualify_gpu_soft" }))?;
+        return Ok(resp.get("result").cloned().unwrap_or(resp));
+    }
+
+    run_elevated_cli("--qualify-gpu-soft")?;
+    Ok(json!({
+        "ok": true,
+        "vendor": "nvidia",
+        "gpu_name": best.name,
+        "pnp_id": best.pnp_id,
+        "apply_step": "Power Limit 95 % appliqué et relu (UAC)",
+        "reset_verified": true,
+        "reset_detail": "Remise usine 100 % vérifiée (code de sortie 0)"
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

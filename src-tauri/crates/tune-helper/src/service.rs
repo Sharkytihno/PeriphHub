@@ -805,6 +805,11 @@ fn dispatch_command_inner(cmd: &Value, caller_sid: &str, elevated: bool) -> Valu
             }
         }
 
+        "qualify_gpu_soft" => match ops::run_soft_gpu_qualification() {
+            Ok(res) => json!({ "ok": res.ok, "result": res }),
+            Err(e) => json!({ "ok": false, "error": e }),
+        },
+
         "apply_cpu" if elevated => {
             let target: CpuProfileTarget =
                 match serde_json::from_value(cmd.get("target").cloned().unwrap_or_default()) {

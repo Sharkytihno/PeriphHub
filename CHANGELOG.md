@@ -3,6 +3,13 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.3.0
+
+- **Optimisation — Qualification matériel 1 clic & relais automatique** : lorsqu'un GPU ou CPU pas encore qualifié (NVIDIA GeForce RTX, CPU Intel, AMD Ryzen Zen 4 / 16 cœurs, Radeon RDNA 2/3, Intel Arc) est détecté, l'onglet Optimisation propose un bouton 1 clic pour envoyer le relevé matériel anonymisé et exécuter un micro-test GPU sans risque (-5 % de puissance → relecture → retour usine 100 % vérifié), ou transmettre le relevé lecture seule automatiquement si l'envoi de diagnostics est activé.
+- **Backend NVIDIA NVML côté service `SYSTEM`** : implémentation complète avec ciblage PnP exact, relecture, remise usine vérifiée, persistance watchdog au démarrage et rollback machine (prêt à activer dès qualification terrain).
+- **Tâches planifiées via API COM `ITaskService`** : remplace `schtasks.exe` pour une compatibilité toutes langues Windows, sans fichier XML temporaire et avec détection récursive des tâches concurrentes dans les sous-dossiers.
+- **Sécurité & multi-GPU** : installeur Windows passé en `perMachine` (`Program Files`), canal nommé restreint aux exécutables installés dans `Program Files`, et alignement des capteurs du banc d'essai sur le GPU haute performance.
+
 ## 2.2.1
 
 - Optimisation : corrige une erreur de communication avec le service privilégié `PeriphHubTuneSvc` (« réponse service illisible : EOF » lors d'actions comme la désactivation de la veille USB) en relâchant l'impersonation `SECURITY_IDENTIFICATION` avant la lecture de `state.json`.

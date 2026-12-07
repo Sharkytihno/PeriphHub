@@ -146,6 +146,7 @@ async function tuneLoadAll(forceToast = false) {
     tuneUpdateBadge();
     setStatus('tuneStatus', `Score ${diag?.report?.score ?? '—'}/100`, (diag?.report?.warnings_count || 0) === 0 ? 'ok' : '');
     if (forceToast && typeof toast === 'function') toast('Audit matériel actualisé');
+    tuneMaybeAutoQualify(diag);
   } catch (e) {
     setStatus('tuneStatus', 'Erreur d’analyse', 'err');
     if (typeof toast === 'function') toast(`Optimisation : ${e}`, 'err');
@@ -229,6 +230,21 @@ function tuneRenderAlerts() {
           h('strong', {}, 'Mise à jour du service d’optimisation disponible'),
           h('div', { class: 'muted small' }, 'La copie installée dans Program Files date d’une version précédente.')),
         h('button', { onclick: () => tuneInstallService('install') }, 'Mettre à jour'))));
+  }
+
+  const qual = tuneNeedsQualification(tuneUi.diag);
+  if (qual.needed) {
+    box.append(h('div', { class: 'card tune-banner info' },
+      h('div', { class: 'row' },
+        h('div', {},
+          h('strong', {}, `Qualification matériel : ${qual.labels.join(' · ')}`),
+          h('div', { class: 'muted small' },
+            'Votre matériel est détecté mais pas encore qualifié pour l’écriture. En 1 clic, PeriphHub envoie le relevé anonymisé (et peut faire un micro-test sans risque à -5 % puissance suivi d’un retour usine vérifié) pour l’activer dans la prochaine mise à jour.')),
+        h('div', { class: 'row-inline' },
+          qual.hasSoftGpuTest
+            ? h('button', { onclick: () => tuneSendQualification(true) }, 'Tester (-5 % → usine) & envoyer')
+            : null,
+          h('button', { class: 'ghost', onclick: () => tuneSendQualification(false) }, 'Envoyer le relevé seul')))));
   }
 }
 
@@ -753,6 +769,91 @@ async function tuneRollbackAll() {
   }
 }
 
+function tuneNeedsQualification(diag) {
+  if (!diag) return { needed: false, labels: [], hasSoftGpuTest: false, sig: '' };
+  const labels = [];
+  let hasSoftGpuTest = false;
+  for (const g of diag.gpus || []) {
+    if (g.hardware_beta_required || !g.tuning_supported) {
+      labels.push(g.name || g.vendor || 'GPU');
+      if (g.vendor === 'nvidia' || g.vendor === 'amd') hasSoftGpuTest = true;
+    }
+  }
+  const c = diag.cpu;
+  if (c && (!c.co_supported && !c.pl_supported)) {
+    labels.push(c.name || c.vendor || 'CPU');
+  }
+  const sig = labels.join('|');
+  return { needed: labels.length > 0, labels, hasSoftGpuTest, sig };
+}
+
+async function tunePostQualifyRelay(payload, summary, auto) {
+  const url = typeof DIAG_URL === 'string' ? DIAG_URL : 'https://sharkywedding.fr/periphhub/diag';
+  const ver = (typeof report !== 'undefined' && report?.version) ? report.version : '2.3.0';
+  const text = JSON.stringify(payload, null, 2);
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: JSON.stringify({ version: ver, text, summary: String(summary).slice(0, 110), auto: !!auto }),
+  });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error || `HTTP ${r.status}`);
+  }
+  return true;
+}
+
+function tuneMaybeAutoQualify(diag) {
+  if (typeof diagAuto !== 'function' || diagAuto() !== '1') return;
+  const qual = tuneNeedsQualification(diag);
+  if (!qual.needed) return;
+  try {
+    if (localStorage.getItem('tuneQualifySent') === qual.sig) return;
+  } catch {}
+  (async () => {
+    try {
+      const qualRep = await tuneSafeInvoke('tune_qualify_report');
+      await tunePostQualifyRelay({ kind: 'tune_qualify_auto', report: qualRep }, `[Qualif Auto] ${qual.labels.join(', ')}`, true);
+      try { localStorage.setItem('tuneQualifySent', qual.sig); } catch {}
+    } catch {}
+  })();
+}
+
+async function tuneSendQualification(runSoftGpuTest) {
+  const qual = tuneNeedsQualification(tuneUi.diag);
+  setStatus('tuneStatus', runSoftGpuTest ? 'Test doux GPU (-5 % → usine)…' : 'Relevé matériel…');
+  try {
+    let softTest = null;
+    if (runSoftGpuTest) {
+      softTest = await tuneSafeInvoke('tune_qualify_gpu_soft');
+    }
+    const qualRep = await tuneSafeInvoke('tune_qualify_report');
+    const payload = { kind: runSoftGpuTest ? 'tune_qualify_gpu_soft' : 'tune_qualify_readonly', soft_gpu_test: softTest, report: qualRep };
+    const summary = `[Qualif${runSoftGpuTest ? ' GPU' : ''}] ${qual.labels.join(', ') || 'Matériel'}${softTest ? (softTest.ok ? ' · OK' : ' · ÉCHEC') : ''}`;
+    try {
+      await tunePostQualifyRelay(payload, summary, false);
+      try { localStorage.setItem('tuneQualifySent', qual.sig); } catch {}
+      setStatus('tuneStatus', 'Qualification envoyée', 'ok');
+      if (typeof toast === 'function') {
+        toast(
+          runSoftGpuTest
+            ? (softTest?.ok ? 'Test doux GPU réussi (retour usine vérifié) et rapport envoyé !' : 'Test GPU terminé et rapport envoyé au développeur.')
+            : 'Relevé matériel anonymisé envoyé au développeur, merci !',
+          'ok',
+        );
+      }
+    } catch (netErr) {
+      const jsonStr = JSON.stringify(payload, null, 2);
+      try { await navigator.clipboard.writeText(jsonStr); } catch {}
+      setStatus('tuneStatus', 'Copié (hors ligne)', 'err');
+      if (typeof toast === 'function') toast(`Relais indisponible (${netErr.message}) — rapport copié dans le presse-papiers.`, 'err');
+    }
+  } catch (e) {
+    setStatus('tuneStatus', 'Qualification interrompue', 'err');
+    if (typeof toast === 'function') toast(String(e), 'err');
+  }
+}
+
 // Exports pour tests unitaires Node (`tests/tune.test.mjs`)
 if (typeof globalThis !== 'undefined') {
   globalThis.__tuneTest = {
@@ -768,5 +869,7 @@ if (typeof globalThis !== 'undefined') {
     tuneApplyGpuPreset,
     tuneApplyAmdCo,
     tuneRollbackAll,
+    tuneNeedsQualification,
+    tuneSendQualification,
   };
 }
