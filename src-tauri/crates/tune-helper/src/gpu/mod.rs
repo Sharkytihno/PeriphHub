@@ -98,7 +98,7 @@ pub fn read_primary_metrics() -> Result<GpuMetrics, String> {
 pub fn apply_target_for_pnp(target: &GpuProfileTarget, expected_pnp: Option<&str>) -> Result<(String, String), String> {
     match target {
         GpuProfileTarget::Amd(t) => adlx::apply_amd_target_for_pnp(t, expected_pnp),
-        GpuProfileTarget::Nvidia(t) => nvml::apply_nvidia_target(t),
+        GpuProfileTarget::Nvidia(t) => nvml::apply_nvidia_target_for_pnp(t, expected_pnp),
     }
 }
 
@@ -110,7 +110,7 @@ pub fn apply_target(target: &GpuProfileTarget) -> Result<(String, String), Strin
 pub fn reset_factory_verified_for_pnp(vendor: GpuVendor, expected_pnp: Option<&str>) -> FactoryResetOutcome {
     match vendor {
         GpuVendor::Amd => adlx::reset_to_factory_verified_for_pnp(expected_pnp),
-        GpuVendor::Nvidia => nvml::reset_to_factory_verified(),
+        GpuVendor::Nvidia => nvml::reset_to_factory_verified_for_pnp(expected_pnp),
         GpuVendor::Intel => FactoryResetOutcome {
             vendor: GpuVendor::Intel,
             ok: true,

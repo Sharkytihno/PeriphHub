@@ -1,15 +1,21 @@
 //! Backend natif NVIDIA NVML (`nvml.dll` chargée STRICTEMENT depuis System32, I4).
 //!
-//! Correctifs v2.3 (I3, I4, I12) :
 //! - Structure `nvmlClockOffset_v1_t` conforme à la documentation officielle NVIDIA (6 champs, 24 octets,
 //!   `version = 0x01000018`, offsets vérifiés par tests unitaires).
 //! - Chargement 100 % exclusif depuis System32 (aucun repli NVSMI hors System32).
-//! - Tous les setters NVML (écriture ET reset) strictement fermés tant que non qualifiés sur GPU NVIDIA réel.
+//! - Implémentation complète (application puissance -> horloge, relecture, remise usine vérifiée, ciblage PnP)
+//!   prête pour la qualification terrain (`--qualify-gpu-soft`) ; le drapeau `NVIDIA_WRITES_QUALIFIED`
+//!   verrouille les écritures UI jusqu'à validation sur carte GeForce réelle.
 
 use crate::gpu::{FactoryResetOutcome, GpuMetrics, GpuSnapshot, GpuVendor};
 use crate::win::load_system32_dll;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 use tune_core::bounds::{NvidiaGpuRanges, NvidiaGpuTarget};
+
+/// Passe à `true` dès que la qualification terrain (`--qualify-gpu-soft` sur RTX réelle) est validée.
+pub const NVIDIA_WRITES_QUALIFIED: bool = false;
+
+const NVML_POWER_TOLERANCE_MW: u32 = 1500;
 
 const NVML_SUCCESS: u32 = 0;
 const NVML_TEMPERATURE_GPU: u32 = 0;
@@ -113,7 +119,28 @@ impl NvmlSession {
         }
     }
 
-    fn primary_device(&self) -> Result<*mut c_void, String> {
+    fn device_pnp_id(&self, dev: *mut c_void) -> String {
+        let mut pci: NvmlPciInfo = unsafe { std::mem::zeroed() };
+        type PciFn = unsafe extern "C" fn(*mut c_void, *mut NvmlPciInfo) -> u32;
+        unsafe {
+            self.lib
+                .get::<PciFn>(b"nvmlDeviceGetPciInfo_v3\0")
+                .ok()
+                .filter(|f| f(dev, &mut pci) == NVML_SUCCESS)
+                .map(|_| {
+                    let ven = pci.pci_device_id & 0xFFFF;
+                    let dev_id = pci.pci_device_id >> 16;
+                    if pci.pci_sub_system_id != 0 {
+                        format!("PCI\\VEN_{ven:04X}&DEV_{dev_id:04X}&SUBSYS_{:08X}", pci.pci_sub_system_id)
+                    } else {
+                        format!("PCI\\VEN_{ven:04X}&DEV_{dev_id:04X}")
+                    }
+                })
+                .unwrap_or_default()
+        }
+    }
+
+    fn device_matching_pnp(&self, expected_pnp: Option<&str>) -> Result<(*mut c_void, String, String), String> {
         type CountFn = unsafe extern "C" fn(*mut c_uint) -> u32;
         type GetFn = unsafe extern "C" fn(c_uint, *mut *mut c_void) -> u32;
         let mut count = 0u32;
@@ -124,15 +151,81 @@ impl NvmlSession {
         if rc != NVML_SUCCESS || count == 0 {
             return Err("Aucun GPU NVIDIA détecté via NVML".into());
         }
-        let mut dev: *mut c_void = std::ptr::null_mut();
-        let rg = unsafe {
-            let f: libloading::Symbol<GetFn> = self.lib.get(b"nvmlDeviceGetHandleByIndex_v2\0").map_err(|e| format!("{e}"))?;
-            f(0, &mut dev)
-        };
-        if rg != NVML_SUCCESS || dev.is_null() {
-            return Err(format!("nvmlDeviceGetHandleByIndex_v2 échec ({rg})"));
+        let mut matched = Vec::new();
+        for idx in 0..count {
+            let mut dev: *mut c_void = std::ptr::null_mut();
+            let rg = unsafe {
+                let f: libloading::Symbol<GetFn> = self.lib.get(b"nvmlDeviceGetHandleByIndex_v2\0").map_err(|e| format!("{e}"))?;
+                f(idx, &mut dev)
+            };
+            if rg != NVML_SUCCESS || dev.is_null() {
+                continue;
+            }
+            let name = self.device_name(dev);
+            let pnp = self.device_pnp_id(dev);
+            if let Some(want) = expected_pnp.filter(|s| !s.is_empty()) {
+                if crate::win::pnp_matches_exact(&pnp, want) {
+                    matched.push((dev, name, pnp));
+                }
+            } else {
+                return Ok((dev, name, pnp));
+            }
         }
-        Ok(dev)
+        if let Some(want) = expected_pnp.filter(|s| !s.is_empty()) {
+            match matched.len() {
+                1 => Ok(matched.into_iter().next().unwrap()),
+                0 => Err(format!("GPU NVIDIA cible ({want}) introuvable via NVML")),
+                k => Err(format!("{k} GPU NVIDIA ambigus pour {want}")),
+            }
+        } else {
+            Err("Aucun GPU NVIDIA utilisable via NVML".into())
+        }
+    }
+
+    fn primary_device(&self) -> Result<*mut c_void, String> {
+        self.device_matching_pnp(None).map(|(d, _, _)| d)
+    }
+
+    fn set_power_limit_mw(&self, dev: *mut c_void, mw: u32) -> Result<(), String> {
+        type Fn = unsafe extern "C" fn(*mut c_void, c_uint) -> u32;
+        let r = unsafe {
+            let f: libloading::Symbol<Fn> = self
+                .lib
+                .get(b"nvmlDeviceSetPowerManagementLimit\0")
+                .map_err(|_| "nvmlDeviceSetPowerManagementLimit absent".to_string())?;
+            f(dev, mw)
+        };
+        if r == NVML_SUCCESS {
+            Ok(())
+        } else {
+            Err(format!("nvmlDeviceSetPowerManagementLimit({mw} mW) échec (code NVML {r})"))
+        }
+    }
+
+    fn set_clock_offset(&self, dev: *mut c_void, offset_mhz: i32) -> Result<(), String> {
+        type Fn = unsafe extern "C" fn(*mut c_void, *mut NvmlClockOffsetV1) -> u32;
+        let mut cfg = NvmlClockOffsetV1::new(NVML_CLOCK_GRAPHICS, NVML_PSTATE_0, offset_mhz);
+        let r = unsafe {
+            let f: libloading::Symbol<Fn> = self
+                .lib
+                .get(b"nvmlDeviceSetClockOffsets\0")
+                .map_err(|_| "nvmlDeviceSetClockOffsets absent".to_string())?;
+            f(dev, &mut cfg)
+        };
+        if r == NVML_SUCCESS {
+            Ok(())
+        } else {
+            Err(format!("nvmlDeviceSetClockOffsets({offset_mhz} MHz) échec (code NVML {r})"))
+        }
+    }
+
+    fn reset_locked_clocks(&self, dev: *mut c_void) {
+        type Fn = unsafe extern "C" fn(*mut c_void) -> u32;
+        unsafe {
+            if let Ok(f) = self.lib.get::<Fn>(b"nvmlDeviceResetGpuLockedClocks\0") {
+                let _ = f(dev);
+            }
+        }
     }
 
     fn device_name(&self, dev: *mut c_void) -> String {
@@ -203,10 +296,9 @@ impl Drop for NvmlSession {
     }
 }
 
-pub fn read_primary_nvidia_gpu() -> Result<GpuSnapshot, String> {
+pub fn read_nvidia_gpu_for_pnp(expected_pnp: Option<&str>) -> Result<GpuSnapshot, String> {
     let sess = NvmlSession::open()?;
-    let dev = sess.primary_device()?;
-    let name = sess.device_name(dev);
+    let (dev, name, pnp_id) = sess.device_matching_pnp(expected_pnp)?;
     let driver_version = sess.driver_version();
     let ranges = sess.power_ranges(dev).ok();
     let cur_mw = sess.current_power_limit_mw(dev);
@@ -223,17 +315,6 @@ pub fn read_primary_nvidia_gpu() -> Result<GpuSnapshot, String> {
             .unwrap_or(0)
     };
 
-    let mut pci: NvmlPciInfo = unsafe { std::mem::zeroed() };
-    type PciFn = unsafe extern "C" fn(*mut c_void, *mut NvmlPciInfo) -> u32;
-    let pnp_id = unsafe {
-        sess.lib
-            .get::<PciFn>(b"nvmlDeviceGetPciInfo_v3\0")
-            .ok()
-            .filter(|f| f(dev, &mut pci) == NVML_SUCCESS)
-            .map(|_| format!("PCI\\VEN_{:04X}&DEV_{:04X}", pci.pci_device_id & 0xFFFF, pci.pci_device_id >> 16))
-            .unwrap_or_default()
-    };
-
     let nvidia_current = match (&ranges, cur_mw) {
         (Some(r), Some(mw)) if r.power_default_mw > 0 => Some(NvidiaGpuTarget {
             power_limit_pct: ((mw as u64 * 100) / r.power_default_mw as u64) as i32,
@@ -244,8 +325,18 @@ pub fn read_primary_nvidia_gpu() -> Result<GpuSnapshot, String> {
     };
 
     let is_at_factory = match (&ranges, cur_mw) {
-        (Some(r), Some(mw)) => Some(mw.abs_diff(r.power_default_mw) <= 1000 && cur_off == 0),
+        (Some(r), Some(mw)) => Some(mw.abs_diff(r.power_default_mw) <= NVML_POWER_TOLERANCE_MW && cur_off == 0),
         _ => None,
+    };
+
+    let pnp_valid = !pnp_id.trim().is_empty();
+    let tuning_supported = NVIDIA_WRITES_QUALIFIED && ranges.is_some() && pnp_valid;
+    let beta_note = if !NVIDIA_WRITES_QUALIFIED {
+        Some("GPU NVIDIA détecté (télémétrie NVML active) : utilisez `PeriphHubTune.exe --qualify-gpu-soft` (test doux -5 % puissance + retour usine vérifié) pour qualifier cette carte avant d'ouvrir les écritures UI.".into())
+    } else if !pnp_valid {
+        Some("Identifiant PnP NVML illisible : écriture désactivée en fail-closed.".into())
+    } else {
+        None
     };
 
     Ok(GpuSnapshot {
@@ -255,16 +346,19 @@ pub fn read_primary_nvidia_gpu() -> Result<GpuSnapshot, String> {
         driver_version,
         total_vram_mb,
         is_at_factory,
-        // Écriture volontairement verrouillée tant que la qualification sur GPU NVIDIA réel n'est pas effectuée (I3).
-        tuning_supported: false,
+        tuning_supported,
         requires_admin_for_write: true,
-        hardware_beta_required: true,
-        beta_note: Some("GPU NVIDIA détecté (télémétrie NVML active) : l'écriture des limites de puissance/horloge reste verrouillée tant que la validation bêta sur carte NVIDIA réelle n'a pas été exécutée.".into()),
+        hardware_beta_required: !NVIDIA_WRITES_QUALIFIED,
+        beta_note,
         amd_ranges: None,
         amd_current: None,
         nvidia_ranges: ranges,
         nvidia_current,
     })
+}
+
+pub fn read_primary_nvidia_gpu() -> Result<GpuSnapshot, String> {
+    read_nvidia_gpu_for_pnp(None)
 }
 
 pub fn read_metrics() -> Result<GpuMetrics, String> {
@@ -310,18 +404,179 @@ pub fn read_metrics() -> Result<GpuMetrics, String> {
     })
 }
 
-pub fn apply_nvidia_target(_target: &NvidiaGpuTarget) -> Result<(String, String), String> {
-    Err("Écriture NVIDIA NVML désactivée par sécurité jusqu'à la qualification bêta sur matériel NVIDIA réel (I3).".into())
+fn target_power_mw(ranges: &NvidiaGpuRanges, pct: i32) -> u32 {
+    let raw = ((ranges.power_default_mw as u64) * (pct.clamp(50, 100) as u64)) / 100;
+    (raw as u32).clamp(ranges.power_min_mw, ranges.power_default_mw)
 }
 
-/// Remise usine NVML verrouillée tant que les écritures NVIDIA ne sont pas qualifiées sur matériel réel (I3).
-pub fn reset_to_factory_verified() -> FactoryResetOutcome {
+fn verify_factory_reset_inner(sess: &NvmlSession, dev: *mut c_void, name: &str) -> FactoryResetOutcome {
+    let ranges = match sess.power_ranges(dev) {
+        Ok(r) => r,
+        Err(e) => {
+            return FactoryResetOutcome {
+                vendor: GpuVendor::Nvidia,
+                ok: false,
+                verified: false,
+                detail: format!("{name} : lecture plages puissance NVML échouée ({e})"),
+            };
+        }
+    };
+
+    if let Err(e) = sess.set_power_limit_mw(dev, ranges.power_default_mw) {
+        return FactoryResetOutcome {
+            vendor: GpuVendor::Nvidia,
+            ok: false,
+            verified: false,
+            detail: format!("{name} : {e}"),
+        };
+    }
+    sess.reset_locked_clocks(dev);
+    let mut clock_ok = true;
+    if sess.supports_clock_offsets() {
+        if sess.set_clock_offset(dev, 0).is_err() {
+            clock_ok = false;
+        } else {
+            clock_ok = sess.get_clock_offset(dev).ok() == Some(0);
+        }
+    }
+
+    let pwr_read = sess.current_power_limit_mw(dev);
+    let pwr_ok = pwr_read
+        .map(|mw| mw.abs_diff(ranges.power_default_mw) <= NVML_POWER_TOLERANCE_MW)
+        .unwrap_or(false);
+    let verified = pwr_ok && clock_ok;
     FactoryResetOutcome {
         vendor: GpuVendor::Nvidia,
-        ok: false,
-        verified: false,
-        detail: "Écriture et remise usine NVIDIA NVML désactivées par sécurité jusqu'à la qualification bêta sur GPU GeForce réel (I3).".into(),
+        ok: verified,
+        verified,
+        detail: if verified {
+            format!(
+                "{name} : réglages d'usine NVML rétablis et vérifiés ({} W, offset 0 MHz)",
+                ranges.power_default_mw / 1000
+            )
+        } else {
+            format!(
+                "{name} : Reset NVML appelé mais vérification échouée (pwr_read={pwr_read:?} mW vs default={} mW, clock_ok={clock_ok})",
+                ranges.power_default_mw
+            )
+        },
     }
+}
+
+/// Applique un profil NVIDIA ciblé par PnP (puissance avant horloge, relecture, rollback usine vérifié en cas d'échec).
+/// `allow_qualify = true` est réservé au micro-test doux CLI `--qualify-gpu-soft`.
+pub fn apply_nvidia_target_for_pnp_with_override(
+    target: &NvidiaGpuTarget,
+    expected_pnp: Option<&str>,
+    allow_qualify: bool,
+) -> Result<(String, String), String> {
+    if !NVIDIA_WRITES_QUALIFIED && !allow_qualify {
+        return Err("Écriture NVIDIA NVML désactivée par sécurité jusqu'à la qualification bêta sur matériel NVIDIA réel (I3).".into());
+    }
+    if !crate::win::is_admin() {
+        return Err("Droits administrateur ou service PeriphHubTuneSvc requis pour écrire via NVML.".into());
+    }
+    let sess = NvmlSession::open()?;
+    let (dev, name, pnp) = sess.device_matching_pnp(expected_pnp)?;
+    if pnp.trim().is_empty() {
+        return Err("Écriture GPU NVIDIA refusée : identifiant PnP illisible (fail-closed).".into());
+    }
+    let ranges = sess.power_ranges(dev)?;
+    target.validate(Some(&ranges))?;
+    if target.core_clock_offset_mhz != 0 && !sess.supports_clock_offsets() {
+        return Err(format!(
+            "{name} : décalage horloge demandé mais nvmlDeviceSetClockOffsets indisponible dans ce pilote."
+        ));
+    }
+
+    let want_mw = target_power_mw(&ranges, target.power_limit_pct);
+    let apply_res: Result<String, String> = (|| {
+        sess.set_power_limit_mw(dev, want_mw)?;
+        if target.core_clock_offset_mhz != 0 {
+            sess.set_clock_offset(dev, target.core_clock_offset_mhz)?;
+        }
+        let read_mw = sess
+            .current_power_limit_mw(dev)
+            .ok_or_else(|| "relecture puissance NVML échouée".to_string())?;
+        if read_mw.abs_diff(want_mw) > NVML_POWER_TOLERANCE_MW {
+            return Err(format!(
+                "relecture puissance NVML divergente : attendu {want_mw} mW, relu {read_mw} mW"
+            ));
+        }
+        if target.core_clock_offset_mhz != 0 {
+            let read_off = sess.get_clock_offset(dev)?;
+            if read_off != target.core_clock_offset_mhz {
+                return Err(format!(
+                    "relecture horloge NVML divergente : attendu {} MHz, relu {read_off} MHz",
+                    target.core_clock_offset_mhz
+                ));
+            }
+        }
+        Ok(format!(
+            "{name} : appliqué et vérifié NVML ({} W / {} %, offset {} MHz)",
+            read_mw / 1000,
+            target.power_limit_pct,
+            target.core_clock_offset_mhz
+        ))
+    })();
+
+    match apply_res {
+        Ok(msg) => Ok((msg, pnp)),
+        Err(err) => {
+            let rb = verify_factory_reset_inner(&sess, dev, &name);
+            Err(format!("{err} -> {}", rb.detail))
+        }
+    }
+}
+
+pub fn apply_nvidia_target_for_pnp(
+    target: &NvidiaGpuTarget,
+    expected_pnp: Option<&str>,
+) -> Result<(String, String), String> {
+    apply_nvidia_target_for_pnp_with_override(target, expected_pnp, false)
+}
+
+pub fn apply_nvidia_target(target: &NvidiaGpuTarget) -> Result<(String, String), String> {
+    apply_nvidia_target_for_pnp(target, None)
+}
+
+pub fn reset_to_factory_verified_for_pnp_with_override(
+    expected_pnp: Option<&str>,
+    allow_qualify: bool,
+) -> FactoryResetOutcome {
+    if !NVIDIA_WRITES_QUALIFIED && !allow_qualify {
+        return FactoryResetOutcome {
+            vendor: GpuVendor::Nvidia,
+            ok: false,
+            verified: false,
+            detail: "Écriture et remise usine NVIDIA NVML désactivées par sécurité jusqu'à la qualification bêta sur GPU GeForce réel (I3).".into(),
+        };
+    }
+    if !crate::win::is_admin() {
+        return FactoryResetOutcome {
+            vendor: GpuVendor::Nvidia,
+            ok: false,
+            verified: false,
+            detail: "Droits administrateur ou service PeriphHubTuneSvc requis pour réinitialiser NVML.".into(),
+        };
+    }
+    let sess = match NvmlSession::open() {
+        Ok(s) => s,
+        Err(e) => return FactoryResetOutcome { vendor: GpuVendor::Nvidia, ok: false, verified: false, detail: e },
+    };
+    let (dev, name, _) = match sess.device_matching_pnp(expected_pnp) {
+        Ok(x) => x,
+        Err(e) => return FactoryResetOutcome { vendor: GpuVendor::Nvidia, ok: false, verified: false, detail: e },
+    };
+    verify_factory_reset_inner(&sess, dev, &name)
+}
+
+pub fn reset_to_factory_verified_for_pnp(expected_pnp: Option<&str>) -> FactoryResetOutcome {
+    reset_to_factory_verified_for_pnp_with_override(expected_pnp, false)
+}
+
+pub fn reset_to_factory_verified() -> FactoryResetOutcome {
+    reset_to_factory_verified_for_pnp(None)
 }
 
 #[cfg(test)]

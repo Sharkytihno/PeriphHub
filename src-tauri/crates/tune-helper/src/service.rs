@@ -548,8 +548,8 @@ fn read_token_session_id(tok: HANDLE) -> Option<u32> {
 }
 
 /// Vérifie que l'exécutable appelant est exactement `periphhub.exe` (ou `periphhubtune.exe`)
-/// situé dans un dossier d'installation exact (aucun `contains()` contournable, C1).
-pub fn is_trusted_client_exe(raw_path: &str, owner_profile_dir: Option<&str>) -> bool {
+/// situé dans un dossier d'installation protégé `Program Files` (`perMachine`, C1 : aucun chemin profil utilisateur inscriptible).
+pub fn is_trusted_client_exe(raw_path: &str, _owner_profile_dir: Option<&str>) -> bool {
     let clean = raw_path.trim().trim_start_matches(r"\\?\");
     if clean.contains("..") {
         return false;
@@ -573,14 +573,6 @@ pub fn is_trusted_client_exe(raw_path: &str, owner_profile_dir: Option<&str>) ->
             {
                 return true;
             }
-        }
-    }
-    if let Some(prof) = owner_profile_dir {
-        let prof_low = prof.trim_end_matches('\\').to_ascii_lowercase();
-        if low == format!(r"{prof_low}\appdata\local\programs\periphhub\periphhub.exe")
-            || low == format!(r"{prof_low}\appdata\local\periphhub\periphhub.exe")
-        {
-            return true;
         }
     }
     #[cfg(debug_assertions)]
@@ -787,6 +779,32 @@ fn dispatch_command_inner(cmd: &Value, caller_sid: &str, elevated: bool) -> Valu
             }
         }
 
+        "apply_gpu_nvidia" => {
+            let target: GpuProfileTarget =
+                match serde_json::from_value(cmd.get("target").cloned().unwrap_or_default()) {
+                    Ok(t) => t,
+                    Err(e) => return json!({ "ok": false, "error": format!("cible GPU NVIDIA invalide : {e}") }),
+                };
+            let profile_name = cmd
+                .get("profile_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Personnalisé")
+                .to_string();
+            let persist = cmd.get("persist").and_then(|v| v.as_bool()).unwrap_or(false);
+            match ops::apply_gpu_nvidia_locked(target, profile_name, persist, caller_sid) {
+                Ok((msg, st)) => json!({ "ok": true, "message": msg, "state": st }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            }
+        }
+
+        "reset_gpu_nvidia" => {
+            let pnp = cmd.get("pnp_id").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+            match ops::reset_gpu_nvidia_locked(pnp) {
+                Ok(out) => json!({ "ok": out.ok, "outcome": out }),
+                Err(e) => json!({ "ok": false, "error": e }),
+            }
+        }
+
         "apply_cpu" if elevated => {
             let target: CpuProfileTarget =
                 match serde_json::from_value(cmd.get("target").cloned().unwrap_or_default()) {
@@ -854,10 +872,14 @@ mod tests {
             Some(r"C:\Users\Alice")
         ));
         assert!(is_trusted_client_exe(
+            r"C:\Program Files\PeriphHub-Tune\PeriphHubTune.exe",
+            Some(r"C:\Users\Alice")
+        ));
+        // En mode perMachine (v2.3), aucun exécutable dans un dossier inscriptible du profil utilisateur n'est accepté !
+        assert!(!is_trusted_client_exe(
             r"C:\Users\Alice\AppData\Local\Programs\PeriphHub\periphhub.exe",
             Some(r"C:\Users\Alice")
         ));
-        // Un chemin arbitraire contenant le fragment ne passe plus !
         assert!(!is_trusted_client_exe(
             r"C:\Temp\AppData\Local\Programs\PeriphHub\periphhub.exe",
             Some(r"C:\Users\Alice")

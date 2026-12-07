@@ -543,6 +543,130 @@ pub fn save_gpu_amd_state_locked(
     Ok(state)
 }
 
+/// Applique et enregistre un profil GPU NVIDIA côté service privilégié (`SYSTEM` / admin).
+/// Enregistre le marqueur `modified_gpu_vendor = "nvidia"` dans `backup-machine.json` AVANT l'écriture NVML.
+pub fn apply_gpu_nvidia_locked(
+    target: GpuProfileTarget,
+    profile_name: String,
+    persist: bool,
+    caller_sid: &str,
+) -> Result<(String, TuneState), String> {
+    if !win::is_admin() {
+        return Err("Droits administrateur ou service PeriphHubTuneSvc requis pour appliquer un profil GPU NVIDIA.".into());
+    }
+    let GpuProfileTarget::Nvidia(nv_t) = &target else {
+        return Err("apply_gpu_nvidia_locked réservé aux cibles GPU NVIDIA.".into());
+    };
+    if persist {
+        let conflicts = win::usb_net::detect_external_tuning_conflicts();
+        if !conflicts.is_empty() {
+            return Err(format!(
+                "Persistance GPU NVIDIA refusée : tâche(s) d'optimisation externe active(s) ({}).",
+                conflicts.join(", ")
+            ));
+        }
+    }
+    let _lock = win::StateLock::acquire(5000)?;
+    let mut state = load_machine_state_strict()?.unwrap_or_default();
+    state.disclaimer.require_tier2()?;
+    if state.desactive_gpu {
+        return Err(format!(
+            "Profil GPU bloqué par le Watchdog ({}) : réarmez d'abord via UAC.",
+            if state.motif_gpu.is_empty() { "incident ou révocation" } else { &state.motif_gpu }
+        ));
+    }
+
+    let expected_pnp = (!state.gpu_pnp_id.is_empty()).then_some(state.gpu_pnp_id.as_str());
+    let snap = gpu::nvml::read_nvidia_gpu_for_pnp(expected_pnp)?;
+    if snap.pnp_id.trim().is_empty() {
+        return Err("Écriture GPU NVIDIA refusée : identifiant PnP illisible (fail-closed).".into());
+    }
+    if !snap.tuning_supported {
+        return Err(snap.beta_note.unwrap_or_else(|| {
+            "Écriture NVIDIA NVML désactivée tant que la qualification bêta n'est pas validée.".into()
+        }));
+    }
+    nv_t.validate(snap.nvidia_ranges.as_ref())?;
+
+    let versions = win::read_system_versions(&snap.pnp_id);
+    if persist && !is_valid_boot_id(&versions.boot_id) {
+        return Err(format!(
+            "Persistance GPU NVIDIA refusée : BootId système indéterminé ('{}', fail-closed).",
+            versions.boot_id
+        ));
+    }
+
+    let now_iso = format_utc(win::now_unix_utc());
+    let dir = win::program_data_dir();
+    win::acl::harden_directory_acl(&dir)?;
+    win::acl::verify_safe_privileged_dir(&dir)?;
+    let bp = win::machine_backup_path();
+    let mut bak = OriginalBackup::load_or_init_strict(&bp, &now_iso)?;
+    bak.record_gpu_modified("nvidia", &snap.pnp_id);
+    bak.save_atomic(&bp)?;
+
+    let (msg, applied_pnp) = match gpu::nvml::apply_nvidia_target_for_pnp(nv_t, Some(&snap.pnp_id)) {
+        Ok(x) => x,
+        Err(e) => {
+            if e.contains("rétablis et vérifiés") {
+                bak.clear_gpu_modified();
+                let _ = bak.save_atomic(&bp);
+            }
+            return Err(e);
+        }
+    };
+
+    let wer_ids = win::eventlog::WinEventLog.query_wer_gpu_tdr_report_ids().ok();
+    if is_valid_boot_id(&versions.boot_id) {
+        state.boot_id = versions.boot_id;
+    }
+    state.bios_version = versions.bios_version;
+    state.gpu_driver_version = if !snap.driver_version.is_empty() {
+        snap.driver_version
+    } else {
+        versions.gpu_driver_version
+    };
+    state.gpu_pnp_id = applied_pnp;
+    state.date_validation_gpu = now_iso.clone();
+    state.acquitte_jusqua_gpu = now_iso.clone();
+    if let Some(ids) = wer_ids {
+        state.livekernelevent_report_ids = ids;
+    }
+    state.gpu_enabled = persist;
+    state.boot_autorise_gpu = persist;
+    state.derniere_application_gpu = now_iso;
+    state.applications_gpu = state.applications_gpu.saturating_add(1);
+    state.gpu_profile_name = profile_name;
+    state.gpu_target = Some(target);
+    if state.owner_sid.is_empty() && caller_sid.starts_with("S-1-5-21-") {
+        state.owner_sid = caller_sid.to_string();
+    }
+    if !(state.cpu_enabled && state.desactive_cpu) {
+        state.alert_banner = None;
+    }
+    save_effective_state(&mut state)?;
+    Ok((msg, state))
+}
+
+/// Remise usine vérifiée d'un GPU NVIDIA côté service privilégié (`SYSTEM` / admin).
+pub fn reset_gpu_nvidia_locked(expected_pnp: Option<&str>) -> Result<gpu::FactoryResetOutcome, String> {
+    if !win::is_admin() {
+        return Err("Droits administrateur ou service PeriphHubTuneSvc requis pour réinitialiser NVML.".into());
+    }
+    let _lock = win::StateLock::acquire(5000)?;
+    let out = gpu::nvml::reset_to_factory_verified_for_pnp(expected_pnp);
+    if out.verified {
+        let bp = win::machine_backup_path();
+        if let Ok(Some(mut bak)) = OriginalBackup::load_strict(&bp) {
+            if bak.modified_gpu_vendor == "nvidia" {
+                bak.clear_gpu_modified();
+                let _ = bak.save_atomic(&bp);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Applique directement un profil CPU (Mode Expert Palier 3) sous élévation UAC.
 /// Correctifs C2 + N5 :
 /// - Refuse toute capture d'origine si un gestionnaire de tuning externe est actif (conflit).
@@ -750,6 +874,50 @@ pub fn run_watchdog_boot(stop_flag: &AtomicBool, wait_10min: bool) -> i32 {
         }
         (decision, versions)
     };
+
+    // 3bis. Persistance GPU NVIDIA côté service SYSTEM (NVML exige admin/SYSTEM, jamais la tâche logon utilisateur)
+    if decision.allow_gpu_for_boot {
+        if let Ok(_lock) = win::StateLock::acquire(10_000) {
+            if let Ok(mut st) = TuneState::load(&st_path) {
+                if let Some(GpuProfileTarget::Nvidia(ref nv_t)) = st.gpu_target.clone() {
+                    if st.gpu_enabled && !st.desactive_gpu && st.disclaimer.require_tier2().is_ok() {
+                        let want_pnp_owned = st.gpu_pnp_id.clone();
+                        let want_pnp = (!want_pnp_owned.is_empty()).then_some(want_pnp_owned.as_str());
+                        let mut nv_ok = false;
+                        for attempt in 1..=2 {
+                            match gpu::nvml::apply_nvidia_target_for_pnp(nv_t, want_pnp) {
+                                Ok((msg, applied_pnp)) => {
+                                    let bp = win::machine_backup_path();
+                                    if let Ok(mut bak) = OriginalBackup::load_or_init_strict(&bp, &format_utc(win::now_unix_utc())) {
+                                        bak.record_gpu_modified("nvidia", &applied_pnp);
+                                        let _ = bak.save_atomic(&bp);
+                                    }
+                                    st.derniere_application_gpu = format_utc(win::now_unix_utc());
+                                    st.applications_gpu = st.applications_gpu.saturating_add(1);
+                                    let _ = st.save_atomic(&st_path);
+                                    win::append_log(&log_path, &format!("GPU NVIDIA appliqué au boot (essai {attempt}) : {msg}"));
+                                    nv_ok = true;
+                                    break;
+                                }
+                                Err(e) => {
+                                    win::append_log(&log_path, &format!("ÉCHEC GPU NVIDIA boot essai {attempt} : {e}"));
+                                    std::thread::sleep(Duration::from_millis(500));
+                                }
+                            }
+                        }
+                        if !nv_ok {
+                            let rb = gpu::nvml::reset_to_factory_verified_for_pnp(want_pnp);
+                            st.desactive_gpu = true;
+                            st.boot_autorise_gpu = false;
+                            st.motif_gpu = format!("échec application NVIDIA au boot -> reset vérifié={}", rb.verified);
+                            let _ = st.save_atomic(&st_path);
+                            win::append_log(&log_path, &st.motif_gpu);
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     if !decision.apply_cpu {
         win::append_log(
@@ -1391,6 +1559,20 @@ pub fn run_rollback_machine() -> RollbackReport {
         }
     }
 
+    // 3bis. GPU NVIDIA géré côté machine (NVML exige admin/SYSTEM)
+    if bak.modified_gpu_vendor == "nvidia" && !bak.modified_gpu_pnp_id.is_empty() {
+        let res = gpu::nvml::reset_to_factory_verified_for_pnp(Some(&bak.modified_gpu_pnp_id));
+        if res.verified {
+            bak.clear_gpu_modified();
+            bak_dirty = true;
+        }
+        steps.push(RollbackStep {
+            element: "GPU NVIDIA (géré par PeriphHub)".into(),
+            ok: res.verified,
+            detail: res.detail,
+        });
+    }
+
     // 4. USB EPM depuis sauvegarde d'origine
     if !bak.usb_epm.is_empty() {
         let pairs: Vec<(String, u32)> = bak
@@ -1566,4 +1748,117 @@ pub fn run_uninstall_cleanup() -> RollbackReport {
     }
     rep.ok = rep.steps.iter().all(|s| s.ok);
     rep
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct QualificationReport {
+    pub generated_at: String,
+    pub board_name: String,
+    pub bios_version: String,
+    pub cpu: cpu::CpuSnapshot,
+    pub gpus: Vec<gpu::GpuSnapshot>,
+    pub primary_gpu_metrics: Option<gpu::GpuMetrics>,
+    pub pawnio_installed: bool,
+    pub pawnio_version: Option<String>,
+    pub external_tuning_conflicts: Vec<String>,
+}
+
+/// Rapport de qualification matériel 100 % lecture seule (zéro écriture, anonymisé, prêt à partager).
+pub fn run_qualification_report() -> QualificationReport {
+    let gpus = gpu::detect_all_gpus();
+    let best_vendor = gpus.iter().max_by_key(|g| g.total_vram_mb).map(|g| g.vendor);
+    let primary_gpu_metrics = gpu::read_metrics_for(best_vendor).ok();
+    let pv = win::usb_net::read_pawnio_version().unwrap_or_default();
+    let pawnio_installed = !pv.is_empty();
+    let pawnio_version = pawnio_installed.then_some(pv);
+    QualificationReport {
+        generated_at: format_utc(win::now_unix_utc()),
+        board_name: win::read_board_name(),
+        bios_version: win::read_bios_version(),
+        cpu: cpu::detect_cpu_snapshot(),
+        gpus,
+        primary_gpu_metrics,
+        pawnio_installed,
+        pawnio_version,
+        external_tuning_conflicts: win::usb_net::detect_external_tuning_conflicts(),
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SoftGpuQualifyResult {
+    pub ok: bool,
+    pub vendor: String,
+    pub gpu_name: String,
+    pub pnp_id: String,
+    pub apply_step: String,
+    pub reset_verified: bool,
+    pub reset_detail: String,
+}
+
+/// Micro-test de qualification GPU ultra-doux et réversible (Power Limit -5 % / 95 %, relecture, puis remise usine vérifiée).
+/// N'applique aucun overclocking et ne persiste rien dans `state.json`.
+pub fn run_soft_gpu_qualification() -> Result<SoftGpuQualifyResult, String> {
+    let gpus = gpu::detect_all_gpus();
+    let target_gpu = gpus
+        .iter()
+        .max_by_key(|g| g.total_vram_mb)
+        .ok_or_else(|| "Aucun GPU dédié AMD ou NVIDIA détecté.".to_string())?;
+
+    match target_gpu.vendor {
+        gpu::GpuVendor::Nvidia => {
+            if !win::is_admin() {
+                return Err("Droits administrateur requis pour --qualify-gpu-soft sur GPU NVIDIA (NVML).".into());
+            }
+            let soft = tune_core::bounds::NvidiaGpuTarget {
+                power_limit_pct: 95,
+                core_clock_offset_mhz: 0,
+                max_locked_clock_mhz: None,
+            };
+            let apply_step = match gpu::nvml::apply_nvidia_target_for_pnp_with_override(
+                &soft,
+                Some(&target_gpu.pnp_id),
+                true,
+            ) {
+                Ok((msg, _)) => msg,
+                Err(e) => return Err(format!("Échec étape 1 (Power Limit 95 %) : {e}")),
+            };
+            let reset = gpu::nvml::reset_to_factory_verified_for_pnp_with_override(
+                Some(&target_gpu.pnp_id),
+                true,
+            );
+            Ok(SoftGpuQualifyResult {
+                ok: reset.verified,
+                vendor: "nvidia".into(),
+                gpu_name: target_gpu.name.clone(),
+                pnp_id: target_gpu.pnp_id.clone(),
+                apply_step,
+                reset_verified: reset.verified,
+                reset_detail: reset.detail,
+            })
+        }
+        gpu::GpuVendor::Amd => {
+            let _gpu_lock = win::GpuSessionLock::acquire(10_000)?;
+            let soft = tune_core::bounds::AmdGpuTarget {
+                voltage_offset_mv: 0,
+                power_limit_pct: -5,
+                freq_offset_mhz: 0,
+                vram_mhz: None,
+            };
+            let apply_step = match gpu::adlx::apply_amd_target_for_pnp(&soft, Some(&target_gpu.pnp_id)) {
+                Ok((msg, _)) => msg,
+                Err(e) => return Err(format!("Échec étape 1 (Power Limit -5 %) : {e}")),
+            };
+            let reset = gpu::adlx::reset_to_factory_verified_for_pnp(Some(&target_gpu.pnp_id));
+            Ok(SoftGpuQualifyResult {
+                ok: reset.verified,
+                vendor: "amd".into(),
+                gpu_name: target_gpu.name.clone(),
+                pnp_id: target_gpu.pnp_id.clone(),
+                apply_step,
+                reset_verified: reset.verified,
+                reset_detail: reset.detail,
+            })
+        }
+        gpu::GpuVendor::Intel => Err("Qualification écriture Intel Arc IGCL non encore implémentée.".into()),
+    }
 }

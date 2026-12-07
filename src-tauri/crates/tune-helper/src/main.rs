@@ -235,9 +235,30 @@ fn main() {
             0
         }
 
+        "--qualify" => {
+            attach_console_if_present();
+            let rep = ops::run_qualification_report();
+            println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default());
+            0
+        }
+
+        "--qualify-gpu-soft" => {
+            attach_console_if_present();
+            match ops::run_soft_gpu_qualification() {
+                Ok(res) => {
+                    println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
+                    if res.ok { 0 } else { 1 }
+                }
+                Err(e) => {
+                    eprintln!("Erreur qualification GPU douce : {e}");
+                    1
+                }
+            }
+        }
+
         _ => {
             attach_console_if_present();
-            eprintln!("Usage : PeriphHubTune.exe [--service | --watchdog-boot | --watchdog-logon | --rearm [all|cpu|gpu] | --rollback-all | --rollback-user | --diag | --gpu-read | --gpu-metrics | --cpu-read | --versions]");
+            eprintln!("Usage : PeriphHubTune.exe [--service | --watchdog-boot | --watchdog-logon | --rearm [all|cpu|gpu] | --rollback-all | --rollback-user | --diag | --gpu-read | --gpu-metrics | --cpu-read | --versions | --qualify | --qualify-gpu-soft]");
             2
         }
     };

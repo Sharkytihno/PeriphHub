@@ -708,11 +708,16 @@ impl BenchManager {
         let exe = find_bench_exe()?;
         self.stop_flag.store(false, Ordering::SeqCst);
 
-        // Vérifie honnêtement l'état d'usine du GPU avant la passe (I14)
+        // Aligne les capteurs et l'état d'usine sur le GPU haute performance (multi-GPU / iGPU+dGPU, I14) :
+        // priorité au PnP configuré dans state.json, sinon la carte dédiée ayant la plus grande VRAM (comme DX12).
         let detected = gpu::detect_all_gpus();
-        let primary_vendor = detected.first().map(|g| g.vendor);
-        let is_factory_verified = detected
-            .first()
+        let st_pnp = ops::load_effective_state().gpu_pnp_id;
+        let selected_gpu = detected
+            .iter()
+            .find(|g| !st_pnp.is_empty() && win::pnp_matches_exact(&g.pnp_id, &st_pnp))
+            .or_else(|| detected.iter().max_by_key(|g| g.total_vram_mb));
+        let primary_vendor = selected_gpu.map(|g| g.vendor);
+        let is_factory_verified = selected_gpu
             .and_then(|g| g.is_at_factory)
             .unwrap_or(false);
 
@@ -1058,10 +1063,19 @@ pub fn apply_gpu_action(target: GpuProfileTarget, profile_name: String, persist:
                 Ok(json!({ "ok": true, "message": msg, "state": cur }))
             }
         }
-        GpuProfileTarget::Nvidia(_) => Err(
-            "L'écriture NVIDIA NVML reste désactivée tant que la bêta matérielle sur carte GeForce réelle n'est pas validée."
-                .into(),
-        ),
+        GpuProfileTarget::Nvidia(_) => {
+            let resp = privileged_command(&json!({
+                "op": "apply_gpu_nvidia",
+                "target": target,
+                "profile_name": profile_name,
+                "persist": persist,
+            }))?;
+            Ok(json!({
+                "ok": true,
+                "message": resp.get("message").and_then(|v| v.as_str()).unwrap_or("Profil GPU NVIDIA appliqué"),
+                "state": resp.get("state"),
+            }))
+        }
     }
 }
 

@@ -269,30 +269,17 @@ pub fn detect_external_tuning_conflicts() -> Vec<String> {
             }
         }
     }
-    // Vérifie aussi les tâches planifiées visibles par l'utilisateur courant (sans fenêtre console)
-    if found.is_empty() {
-        use std::os::windows::process::CommandExt;
-        use std::process::Command;
-        let sysroot = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        let exe = std::path::Path::new(&sysroot).join("System32").join("schtasks.exe");
-        if let Ok(out) = Command::new(exe)
-            .args(["/Query", "/FO", "CSV", "/NH"])
-            .creation_flags(0x0800_0000)
-            .output()
-        {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout);
-                let keywords = ["ryzenmaster", "afterburner", "throttlestop", "curveoptimizer", "undervolt", "gpu-adlx", "cpu-co"];
-                for line in text.lines() {
-                    let first = line.split(',').next().unwrap_or("").trim().trim_matches('"').trim_start_matches('\\');
-                    if first.is_empty() || first.starts_with("PeriphHub") || first.contains('\\') {
-                        continue;
-                    }
-                    let low = first.to_ascii_lowercase();
-                    if keywords.iter().any(|k| low.contains(k)) && !found.iter().any(|x| x.contains(first)) {
-                        found.push(format!("Tâche planifiée : {first}"));
-                    }
-                }
+    // Énumération récursive via COM `ITaskService` (toutes langues Windows + sous-dossiers, I17)
+    if let Ok(paths) = crate::win::tasks::list_all_task_paths() {
+        let keywords = ["ryzenmaster", "afterburner", "throttlestop", "curveoptimizer", "undervolt", "gpu-adlx", "cpu-co"];
+        for raw_path in paths {
+            let clean = raw_path.trim_start_matches('\\');
+            if clean.is_empty() || clean.starts_with("PeriphHub") || clean.contains("\\PeriphHub") {
+                continue;
+            }
+            let low = clean.to_ascii_lowercase();
+            if keywords.iter().any(|k| low.contains(k)) && !found.iter().any(|x| x.contains(clean)) {
+                found.push(format!("Tâche planifiée : {clean}"));
             }
         }
     }
