@@ -412,15 +412,15 @@ pub fn fix_usb_epm_off() -> Result<String, String> {
     let bp = win::machine_backup_path();
     let mut bak = OriginalBackup::load_or_init_strict(&bp, &now_iso)?;
     let list = win::usb_net::scan_usb_hid_epm();
-    let to_change: Vec<(String, u32)> = list
+    let to_save: Vec<_> = list.into_iter().filter(|e| e.original_value != 0).collect();
+    let to_change: Vec<(String, u32)> = to_save
         .iter()
-        .filter(|e| e.original_value != 0)
         .map(|e| (e.reg_path.clone(), 0u32))
         .collect();
     if to_change.is_empty() {
         return Ok("Aucune instance USB souris/clavier en veille énergétique détectée.".into());
     }
-    bak.record_usb_epm_if_absent(list);
+    bak.record_usb_epm_if_absent(to_save);
     bak.save_atomic(&bp)?;
     let n = win::usb_net::set_usb_epm_values(&to_change)?;
     Ok(format!(
@@ -1580,12 +1580,13 @@ pub fn run_rollback_machine() -> RollbackReport {
             .iter()
             .map(|e| (e.reg_path.clone(), e.original_value))
             .collect();
-        let r = win::usb_net::set_usb_epm_values(&pairs);
+        let r = win::usb_net::restore_usb_epm_values(&pairs);
         steps.push(RollbackStep {
             element: "Veille USB souris/clavier".into(),
             ok: r.is_ok(),
             detail: match r {
-                Ok(n) => format!("{n}/{} clé(s) USB restaurées et relues depuis la sauvegarde.", pairs.len()),
+                Ok((n, 0)) => format!("{n}/{} clé(s) USB restaurées depuis la sauvegarde.", pairs.len()),
+                Ok((n, skip)) => format!("{n} clé(s) USB restaurées ({skip} protégée(s) SYSTEM ou périphérique débranché)."),
                 Err(e) => format!("Échec restauration USB : {e}"),
             },
         });

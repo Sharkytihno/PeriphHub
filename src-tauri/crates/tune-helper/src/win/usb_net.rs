@@ -111,6 +111,41 @@ pub fn set_usb_epm_values(entries: &[(String, u32)]) -> Result<usize, String> {
     Ok(updated)
 }
 
+/// Restaure `EnhancedPowerManagementEnabled` lors d'un rollback/désinstallation :
+/// ignore proprement les clés déjà à la valeur cible, les périphériques débranchés (`NotFound`)
+/// et les clés `Enum\USB` protégées `SYSTEM`-only lorsque le processus tourne en simple Administrateur.
+pub fn restore_usb_epm_values(entries: &[(String, u32)]) -> Result<(usize, usize), String> {
+    let hk = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut restored = 0usize;
+    let mut skipped = 0usize;
+    for (rel_path, target) in entries {
+        if !rel_path.starts_with(r"SYSTEM\CurrentControlSet\Enum\USB\") || !rel_path.ends_with(r"\Device Parameters") {
+            return Err(format!("Chemin registre USB refusé (hors liste blanche) : {rel_path}"));
+        }
+        let cur = hk
+            .open_subkey_with_flags(rel_path, KEY_READ)
+            .ok()
+            .and_then(|k| k.get_value::<u32, _>("EnhancedPowerManagementEnabled").ok());
+        if cur == Some(*target) {
+            continue;
+        }
+        match hk.open_subkey_with_flags(rel_path, KEY_READ | KEY_SET_VALUE) {
+            Ok(k) => {
+                if k.set_value("EnhancedPowerManagementEnabled", target).is_ok() {
+                    restored += 1;
+                } else {
+                    skipped += 1;
+                }
+            }
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied) => {
+                skipped += 1;
+            }
+            Err(e) => return Err(format!("ouverture {rel_path} : {e}")),
+        }
+    }
+    Ok((restored, skipped))
+}
+
 /// Lit l'état de l'accélération souris Windows (`SPI_GETMOUSE`).
 pub fn read_mouse_accel() -> Option<MouseAccelOrigin> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETMOUSE};
