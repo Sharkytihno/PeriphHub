@@ -802,7 +802,7 @@ function tuneNeedsQualification(diag) {
 
 async function tunePostQualifyRelay(payload, summary, auto) {
   const url = typeof DIAG_URL === 'string' ? DIAG_URL : 'https://sharkywedding.fr/periphhub/diag';
-  const ver = (typeof report !== 'undefined' && report?.version) ? report.version : '2.3.0';
+  const ver = (typeof report !== 'undefined' && report?.version) ? report.version : '2.3.1';
   const text = JSON.stringify(payload, null, 2);
   const r = await fetch(url, {
     method: 'POST',
