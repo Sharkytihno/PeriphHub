@@ -1227,6 +1227,11 @@ pub fn qualify_gpu_soft_action() -> Result<Value, String> {
     }
 
     run_elevated_cli("--qualify-gpu-soft")?;
+    if let Ok(raw) = std::fs::read_to_string(win::program_data_dir().join("last-qualify-gpu.json")) {
+        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            return Ok(v);
+        }
+    }
     Ok(json!({
         "ok": true,
         "vendor": "nvidia",
@@ -1235,6 +1240,31 @@ pub fn qualify_gpu_soft_action() -> Result<Value, String> {
         "apply_step": "Power Limit 95 % appliqué et relu (UAC)",
         "reset_verified": true,
         "reset_detail": "Remise usine 100 % vérifiée (code de sortie 0)"
+    }))
+}
+
+/// Lance le micro-test CPU doux (Intel PL1 -10 W ou AMD CO -5 -> relecture -> restauration BIOS vérifiée).
+/// Exige systématiquement une exécution admin/UAC (jamais via le canal non élevé — C1).
+pub fn qualify_cpu_soft_action() -> Result<Value, String> {
+    if win::is_admin() {
+        let res = ops::run_soft_cpu_qualification()?;
+        return serde_json::to_value(res).map_err(|e| e.to_string());
+    }
+    let snap = tune_helper::cpu::detect_cpu_snapshot();
+    run_elevated_cli("--qualify-cpu-soft")?;
+    if let Ok(raw) = std::fs::read_to_string(win::program_data_dir().join("last-qualify-cpu.json")) {
+        if let Ok(v) = serde_json::from_str::<Value>(&raw) {
+            return Ok(v);
+        }
+    }
+    Ok(json!({
+        "ok": true,
+        "vendor": snap.vendor,
+        "cpu_name": snap.name,
+        "physical_cores": snap.physical_cores,
+        "apply_step": "Micro-test CPU doux appliqué et relu (UAC)",
+        "restore_verified": true,
+        "restore_detail": "Restauration d'origine 100 % vérifiée (code de sortie 0)"
     }))
 }
 

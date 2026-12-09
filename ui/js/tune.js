@@ -239,12 +239,15 @@ function tuneRenderAlerts() {
         h('div', {},
           h('strong', {}, `Qualification matériel : ${qual.labels.join(' · ')}`),
           h('div', { class: 'muted small' },
-            'Votre matériel est détecté mais pas encore qualifié pour l’écriture. En 1 clic, PeriphHub envoie le relevé anonymisé (et peut faire un micro-test sans risque à -5 % puissance suivi d’un retour usine vérifié) pour l’activer dans la prochaine mise à jour.')),
+            'Votre matériel est détecté mais pas encore qualifié pour l’écriture. En 1 clic, PeriphHub envoie le relevé anonymisé (et peut faire un micro-test sans risque suivi d’un retour usine vérifié) pour l’activer dans la prochaine mise à jour.')),
         h('div', { class: 'row-inline' },
           qual.hasSoftGpuTest
-            ? h('button', { onclick: () => tuneSendQualification(true) }, 'Tester (-5 % → usine) & envoyer')
+            ? h('button', { onclick: () => tuneSendQualification('gpu') }, 'Tester GPU (-5 % → usine) & envoyer')
             : null,
-          h('button', { class: 'ghost', onclick: () => tuneSendQualification(false) }, 'Envoyer le relevé seul')))));
+          qual.hasSoftCpuTest
+            ? h('button', { onclick: () => tuneSendQualification('cpu') }, 'Tester CPU (doux → usine) & envoyer')
+            : null,
+          h('button', { class: 'ghost', onclick: () => tuneSendQualification('readonly') }, 'Envoyer le relevé seul')))));
   }
 }
 
@@ -770,9 +773,10 @@ async function tuneRollbackAll() {
 }
 
 function tuneNeedsQualification(diag) {
-  if (!diag) return { needed: false, labels: [], hasSoftGpuTest: false, sig: '' };
+  if (!diag) return { needed: false, labels: [], hasSoftGpuTest: false, hasSoftCpuTest: false, sig: '' };
   const labels = [];
   let hasSoftGpuTest = false;
+  let hasSoftCpuTest = false;
   for (const g of diag.gpus || []) {
     if (g.hardware_beta_required || !g.tuning_supported) {
       labels.push(g.name || g.vendor || 'GPU');
@@ -780,11 +784,20 @@ function tuneNeedsQualification(diag) {
     }
   }
   const c = diag.cpu;
-  if (c && (!c.co_supported && !c.pl_supported)) {
+  const cpuNeedsBeta = c && !c.tuning_supported && c.hardware_beta_required;
+  if (cpuNeedsBeta) {
     labels.push(c.name || c.vendor || 'CPU');
+    if (c.vendor === 'intel' && !c.intel_pl_locked) {
+      hasSoftCpuTest = true;
+    } else if (c.vendor === 'amd') {
+      const codename = String(c.amd_codename || '');
+      if (codename.includes('Raphael') || codename.includes('Granite Ridge')) {
+        hasSoftCpuTest = true;
+      }
+    }
   }
   const sig = labels.join('|');
-  return { needed: labels.length > 0, labels, hasSoftGpuTest, sig };
+  return { needed: labels.length > 0, labels, hasSoftGpuTest, hasSoftCpuTest, sig };
 }
 
 async function tunePostQualifyRelay(payload, summary, auto) {
@@ -819,25 +832,39 @@ function tuneMaybeAutoQualify(diag) {
   })();
 }
 
-async function tuneSendQualification(runSoftGpuTest) {
+async function tuneSendQualification(modeOrBool) {
+  const mode = modeOrBool === true ? 'gpu' : modeOrBool === false ? 'readonly' : (modeOrBool || 'readonly');
   const qual = tuneNeedsQualification(tuneUi.diag);
-  setStatus('tuneStatus', runSoftGpuTest ? 'Test doux GPU (-5 % → usine)…' : 'Relevé matériel…');
+  const statusLabel = mode === 'gpu'
+    ? 'Test doux GPU (-5 % → usine)…'
+    : mode === 'cpu'
+      ? 'Test doux CPU (micro-pas → usine)…'
+      : 'Relevé matériel…';
+  setStatus('tuneStatus', statusLabel);
   try {
-    let softTest = null;
-    if (runSoftGpuTest) {
-      softTest = await tuneSafeInvoke('tune_qualify_gpu_soft');
+    let softGpuTest = null;
+    let softCpuTest = null;
+    if (mode === 'gpu') {
+      softGpuTest = await tuneSafeInvoke('tune_qualify_gpu_soft');
+    } else if (mode === 'cpu') {
+      softCpuTest = await tuneSafeInvoke('tune_qualify_cpu_soft');
     }
     const qualRep = await tuneSafeInvoke('tune_qualify_report');
-    const payload = { kind: runSoftGpuTest ? 'tune_qualify_gpu_soft' : 'tune_qualify_readonly', soft_gpu_test: softTest, report: qualRep };
-    const summary = `[Qualif${runSoftGpuTest ? ' GPU' : ''}] ${qual.labels.join(', ') || 'Matériel'}${softTest ? (softTest.ok ? ' · OK' : ' · ÉCHEC') : ''}`;
+    const kind = mode === 'gpu' ? 'tune_qualify_gpu_soft' : mode === 'cpu' ? 'tune_qualify_cpu_soft' : 'tune_qualify_readonly';
+    const payload = { kind, soft_gpu_test: softGpuTest, soft_cpu_test: softCpuTest, report: qualRep };
+    const softRes = softGpuTest || softCpuTest;
+    const tag = mode === 'gpu' ? ' GPU' : mode === 'cpu' ? ' CPU' : '';
+    const summary = `[Qualif${tag}] ${qual.labels.join(', ') || 'Matériel'}${softRes ? (softRes.ok ? ' · OK' : ' · ÉCHEC') : ''}`;
     try {
       await tunePostQualifyRelay(payload, summary, false);
       try { localStorage.setItem('tuneQualifySent', qual.sig); } catch {}
       setStatus('tuneStatus', 'Qualification envoyée', 'ok');
       if (typeof toast === 'function') {
         toast(
-          runSoftGpuTest
-            ? (softTest?.ok ? 'Test doux GPU réussi (retour usine vérifié) et rapport envoyé !' : 'Test GPU terminé et rapport envoyé au développeur.')
+          softRes
+            ? (softRes.ok
+                ? `Test doux ${mode.toUpperCase()} réussi (retour usine vérifié) et rapport envoyé !`
+                : `Test ${mode.toUpperCase()} terminé et rapport envoyé au développeur.`)
             : 'Relevé matériel anonymisé envoyé au développeur, merci !',
           'ok',
         );

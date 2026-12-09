@@ -199,6 +199,23 @@ pub fn revoke_disclaimer_locked() -> Result<TuneState, String> {
                         }
                     }
                 }
+                if let Some(pl_orig) = bak.intel_pl.clone() {
+                    let cur_boot = win::read_boot_id();
+                    let cur_cpu = win::read_cpu_identity();
+                    if is_valid_boot_id(&cur_boot)
+                        && bak.intel_pl_written_boot_id == cur_boot
+                        && (bak.cpu_identity.is_empty() || bak.cpu_identity == cur_cpu)
+                    {
+                        if let Err(e) = cpu::intel_msr::restore_power_limits_raw(pl_orig.raw_msr_610) {
+                            errs.push(format!("restauration Intel PL1/PL2 immédiate échouée : {e}"));
+                        } else {
+                            bak.clear_intel_pl_origin();
+                            if let Err(e) = bak.save_atomic(&bp) {
+                                errs.push(format!("Intel PL restauré mais sauvegarde backup-machine.json échouée : {e}"));
+                            }
+                        }
+                    }
+                }
             }
             Ok(None) => {}
             Err(e) => errs.push(format!("backup-machine.json illisible lors de la révocation : {e}")),
@@ -747,8 +764,40 @@ pub fn configure_cpu_profile(target: CpuProfileTarget, persist: bool) -> Result<
                 bios_default: origin,
             }
         }
-        CpuProfileTarget::IntelPl { .. } => {
-            return Err("Écriture Intel PL1/PL2 désactivée tant que la qualification matérielle (MCHBAR 0x59A0) n'est pas validée. Utilisez le guide BIOS intégré.".into());
+        CpuProfileTarget::IntelPl { target: pl_t, .. } => {
+            if !cpu::intel_msr::INTEL_PL_QUALIFIED {
+                return Err(
+                    "Écriture Intel PL1/PL2 désactivée tant que la qualification matérielle (MSR 0x610) n'est pas validée. Lancez le test doux de qualification ou utilisez le guide BIOS intégré."
+                        .into(),
+                );
+            }
+            let need_recapture = bak.intel_pl.is_none()
+                || bak.intel_pl_written_boot_id != versions.boot_id
+                || (!bak.cpu_identity.is_empty() && bak.cpu_identity != cpu_id);
+            if need_recapture {
+                let (real_origin, locked, _) = cpu::intel_msr::read_intel_pl_origin()?;
+                if locked {
+                    return Err("MSR 0x610 verrouillé par le BIOS (Lock = 1) : écriture PL1/PL2 impossible.".into());
+                }
+                pl_t.validate(real_origin.pl1_watts, real_origin.pl2_watts)?;
+                bak.update_intel_pl_origin_for_new_boot(&cpu_id, real_origin, &versions.boot_id);
+            } else {
+                let existing = bak
+                    .intel_pl
+                    .as_ref()
+                    .ok_or_else(|| "origine Intel PL absente de backup-machine.json".to_string())?;
+                pl_t.validate(existing.pl1_watts, existing.pl2_watts)?;
+            }
+            bak.save_atomic(&bp)?;
+            let origin = bak
+                .intel_pl
+                .as_ref()
+                .ok_or_else(|| "origine Intel PL absente après capture".to_string())?;
+            CpuProfileTarget::IntelPl {
+                target: pl_t,
+                origin_pl1_w: origin.pl1_watts,
+                origin_pl2_w: origin.pl2_watts,
+            }
         }
     };
 
@@ -1037,9 +1086,81 @@ pub fn run_watchdog_boot(stop_flag: &AtomicBool, wait_10min: bool) -> i32 {
                     bios_default: origin_vec,
                 }
             }
-            other => other,
+            CpuProfileTarget::IntelPl { target: pl_t, .. } => {
+                if !cpu::intel_msr::INTEL_PL_QUALIFIED {
+                    let msg = "Intel PL1/PL2 non qualifié : réapplication au boot ignorée en fail-closed.";
+                    win::append_log(&log_path, msg);
+                    return 0;
+                }
+                let id_ok = !bak.cpu_identity.is_empty() && bak.cpu_identity == versions.cpu_identity;
+                let Some(orig) = bak.intel_pl.clone() else {
+                    let msg = "Origine Intel PL absente de backup-machine.json : profil CPU désactivé en fail-closed.";
+                    fresh.generation_cpu = fresh.generation_cpu.saturating_add(1);
+                    fresh.desactive_cpu = true;
+                    fresh.motif_cpu = msg.into();
+                    let _ = fresh.save_atomic(&st_path);
+                    win::append_log(&log_path, msg);
+                    return 3;
+                };
+                if !id_ok || pl_t.validate(orig.pl1_watts, orig.pl2_watts).is_err() {
+                    let msg = format!(
+                        "Origine ou cible Intel PL invalide avant réapplication (id_ok={id_ok}) : profil CPU désactivé."
+                    );
+                    fresh.generation_cpu = fresh.generation_cpu.saturating_add(1);
+                    fresh.desactive_cpu = true;
+                    fresh.motif_cpu = msg.clone();
+                    let _ = fresh.save_atomic(&st_path);
+                    win::append_log(&log_path, &msg);
+                    return 3;
+                }
+                if bak.intel_pl_written_boot_id != boot_id {
+                    match cpu::intel_msr::read_intel_pl_origin() {
+                        Ok((live, locked, _)) => {
+                            if locked {
+                                let msg = "MSR 0x610 verrouillé par le BIOS au boot : profil Intel PL désactivé.";
+                                fresh.generation_cpu = fresh.generation_cpu.saturating_add(1);
+                                fresh.desactive_cpu = true;
+                                fresh.motif_cpu = msg.into();
+                                let _ = fresh.save_atomic(&st_path);
+                                win::append_log(&log_path, msg);
+                                return 3;
+                            }
+                            if live.raw_msr_610 != orig.raw_msr_610 {
+                                let msg = format!(
+                                    "Limites BIOS Intel PL modifiées (0x{:016X} {}/{} W -> 0x{:016X} {}/{} W) : profil CPU désactivé (réconfigurez pour capturer la nouvelle origine).",
+                                    orig.raw_msr_610, orig.pl1_watts, orig.pl2_watts, live.raw_msr_610, live.pl1_watts, live.pl2_watts
+                                );
+                                fresh.generation_cpu = fresh.generation_cpu.saturating_add(1);
+                                fresh.desactive_cpu = true;
+                                fresh.motif_cpu = msg.clone();
+                                let _ = fresh.save_atomic(&st_path);
+                                win::append_log(&log_path, &msg);
+                                return 3;
+                            }
+                            bak.intel_pl = Some(live);
+                        }
+                        Err(e) => {
+                            let msg = format!("Lecture MSR 0x610 impossible au boot ({e}) : profil Intel PL désactivé.");
+                            fresh.generation_cpu = fresh.generation_cpu.saturating_add(1);
+                            fresh.desactive_cpu = true;
+                            fresh.motif_cpu = msg.clone();
+                            let _ = fresh.save_atomic(&st_path);
+                            win::append_log(&log_path, &msg);
+                            return 3;
+                        }
+                    }
+                }
+                bak.intel_pl_written_boot_id = boot_id.clone();
+                CpuProfileTarget::IntelPl {
+                    target: pl_t,
+                    origin_pl1_w: orig.pl1_watts,
+                    origin_pl2_w: orig.pl2_watts,
+                }
+            }
         };
-        bak.cpu_co_written_boot_id = boot_id.clone();
+        if matches!(sanitized_cpu_target, CpuProfileTarget::AmdCo { .. }) {
+            bak.cpu_co_written_boot_id = boot_id.clone();
+        }
         if let Err(e) = bak.save_atomic(&bp) {
             win::append_log(&log_path, &format!("ERREUR sauvegarde boot_id dans backup-machine.json ({e}) : écriture CPU annulée."));
             return 3;
@@ -1070,11 +1191,27 @@ pub fn run_watchdog_boot(stop_flag: &AtomicBool, wait_10min: bool) -> i32 {
             }
         }
         if !applied {
-            let rb = cpu::rollback_cpu_target(&sanitized_cpu_target);
-            if rb.is_ok() {
-                bak.clear_cpu_co_origin();
-                let _ = bak.save_atomic(&bp);
-            }
+            let rb = match &sanitized_cpu_target {
+                CpuProfileTarget::AmdCo { .. } => {
+                    let r = cpu::rollback_cpu_target(&sanitized_cpu_target);
+                    if r.is_ok() {
+                        bak.clear_cpu_co_origin();
+                        let _ = bak.save_atomic(&bp);
+                    }
+                    r
+                }
+                CpuProfileTarget::IntelPl { .. } => match bak.intel_pl.as_ref() {
+                    Some(orig) => {
+                        let r = cpu::intel_msr::restore_power_limits_raw(orig.raw_msr_610);
+                        if r.is_ok() {
+                            bak.clear_intel_pl_origin();
+                            let _ = bak.save_atomic(&bp);
+                        }
+                        r
+                    }
+                    None => Err("origine Intel PL absente pour rollback".into()),
+                },
+            };
             fresh.generation_cpu = fresh.generation_cpu.saturating_add(1);
             fresh.desactive_cpu = true;
             fresh.motif_cpu = format!("échec écriture/relecture CPU après 2 essais -> rollback ({rb:?})");
@@ -1146,24 +1283,41 @@ pub fn run_watchdog_boot(stop_flag: &AtomicBool, wait_10min: bool) -> i32 {
             Some(_lock) => {
                 let bp = win::machine_backup_path();
                 let mut bak_res = OriginalBackup::load_strict(&bp);
-                let co_still_applied = match &bak_res {
-                    Ok(Some(b)) => b.cpu_co_bios.is_some() && b.cpu_co_written_boot_id == boot_id,
-                    Ok(None) => true, // sauvegarde disparue après écriture CO sur ce boot -> fail-closed
-                    Err(_) => true,   // sauvegarde corrompue -> fail-closed
+                let cpu_still_applied = match (&cpu_target, &bak_res) {
+                    (CpuProfileTarget::AmdCo { .. }, Ok(Some(b))) => {
+                        b.cpu_co_bios.is_some() && b.cpu_co_written_boot_id == boot_id
+                    }
+                    (CpuProfileTarget::IntelPl { .. }, Ok(Some(b))) => {
+                        b.intel_pl.is_some() && b.intel_pl_written_boot_id == boot_id
+                    }
+                    (_, Ok(None)) => true, // sauvegarde disparue après écriture CPU sur ce boot -> fail-closed
+                    (_, Err(_)) => true,   // sauvegarde corrompue -> fail-closed
                 };
                 let mut fresh_opt = TuneState::load(&st_path).ok();
-                let (rb_ok, rb_msg) = if co_still_applied {
-                    let rb = cpu::rollback_cpu_target(&cpu_target);
+                let (rb_ok, rb_msg) = if cpu_still_applied {
+                    let rb = match &cpu_target {
+                        CpuProfileTarget::AmdCo { .. } => cpu::rollback_cpu_target(&cpu_target),
+                        CpuProfileTarget::IntelPl { .. } => match &bak_res {
+                            Ok(Some(b)) => match b.intel_pl.as_ref() {
+                                Some(orig) => cpu::intel_msr::restore_power_limits_raw(orig.raw_msr_610),
+                                None => Err("origine Intel PL absente de backup-machine.json".into()),
+                            },
+                            _ => Err("backup-machine.json indisponible pour rollback Intel PL".into()),
+                        },
+                    };
                     let ok = rb.is_ok();
                     if ok {
                         if let Ok(Some(ref mut b)) = bak_res {
-                            b.clear_cpu_co_origin();
+                            match &cpu_target {
+                                CpuProfileTarget::AmdCo { .. } => b.clear_cpu_co_origin(),
+                                CpuProfileTarget::IntelPl { .. } => b.clear_intel_pl_origin(),
+                            }
                             let _ = b.save_atomic(&bp);
                         }
                     }
                     (ok, format!("WHEA détecté dans les 10 min (count={whea_cnt}) -> rollback immédiat ({rb:?})"))
                 } else {
-                    (true, format!("WHEA détecté dans les 10 min (count={whea_cnt}) — CO déjà restauré, profil verrouillé"))
+                    (true, format!("WHEA détecté dans les 10 min (count={whea_cnt}) — CPU déjà restauré, profil verrouillé"))
                 };
                 win::append_log(&log_path, &rb_msg);
                 let state_saved = if let Some(ref mut f) = fresh_opt {
@@ -1559,6 +1713,50 @@ pub fn run_rollback_machine() -> RollbackReport {
         }
     }
 
+    // 3a-bis. CPU Intel PL1/PL2 depuis la sauvegarde d'origine (MSR 0x610 brut)
+    if let Some(pl_orig) = bak.intel_pl.clone() {
+        let cur_boot = win::read_boot_id();
+        let cur_cpu = win::read_cpu_identity();
+        if !is_valid_boot_id(&cur_boot) {
+            steps.push(RollbackStep {
+                element: "CPU Intel PL1/PL2".into(),
+                ok: false,
+                detail: format!("BootId système indéterminé ('{cur_boot}') : sauvegarde Intel PL conservée en fail-closed."),
+            });
+        } else if !is_valid_boot_id(&bak.intel_pl_written_boot_id) {
+            steps.push(RollbackStep {
+                element: "CPU Intel PL1/PL2".into(),
+                ok: false,
+                detail: "BootId d'écriture Intel PL absent : restauration aveugle refusée (redémarrez le PC).".into(),
+            });
+        } else if bak.intel_pl_written_boot_id != cur_boot {
+            bak.clear_intel_pl_origin();
+            bak_dirty = true;
+            steps.push(RollbackStep {
+                element: "CPU Intel PL1/PL2".into(),
+                ok: true,
+                detail: "Aucune écriture MSR Intel dans ce démarrage (valeurs BIOS déjà rétablies au redémarrage).".into(),
+            });
+        } else if !bak.cpu_identity.is_empty() && bak.cpu_identity != cur_cpu {
+            steps.push(RollbackStep {
+                element: "CPU Intel PL1/PL2".into(),
+                ok: false,
+                detail: format!("Processeur différent de la sauvegarde ({} vs {cur_cpu}).", bak.cpu_identity),
+            });
+        } else {
+            let r = cpu::intel_msr::restore_power_limits_raw(pl_orig.raw_msr_610);
+            if r.is_ok() {
+                bak.clear_intel_pl_origin();
+                bak_dirty = true;
+            }
+            steps.push(RollbackStep {
+                element: "CPU Intel PL1/PL2".into(),
+                ok: r.is_ok(),
+                detail: r.unwrap_or_else(|e| format!("Échec restauration Intel PL1/PL2 : {e}")),
+            });
+        }
+    }
+
     // 3bis. GPU NVIDIA géré côté machine (NVML exige admin/SYSTEM)
     if bak.modified_gpu_vendor == "nvidia" && !bak.modified_gpu_pnp_id.is_empty() {
         let res = gpu::nvml::reset_to_factory_verified_for_pnp(Some(&bak.modified_gpu_pnp_id));
@@ -1781,7 +1979,15 @@ pub fn run_qualification_report() -> QualificationReport {
         primary_gpu_metrics,
         pawnio_installed,
         pawnio_version,
-        external_tuning_conflicts: win::usb_net::detect_external_tuning_conflicts(),
+        external_tuning_conflicts: {
+            let mut cats: Vec<String> = win::usb_net::detect_external_tuning_conflicts()
+                .iter()
+                .map(|c| win::usb_net::categorize_external_conflict(c).to_string())
+                .collect();
+            cats.sort();
+            cats.dedup();
+            cats
+        },
     }
 }
 
@@ -1799,6 +2005,13 @@ pub struct SoftGpuQualifyResult {
 /// Micro-test de qualification GPU ultra-doux et réversible (Power Limit -5 % / 95 %, relecture, puis remise usine vérifiée).
 /// N'applique aucun overclocking et ne persiste rien dans `state.json`.
 pub fn run_soft_gpu_qualification() -> Result<SoftGpuQualifyResult, String> {
+    let conflicts = win::usb_net::detect_external_tuning_conflicts();
+    if !conflicts.is_empty() {
+        return Err(format!(
+            "Test GPU doux refusé : outil d'optimisation externe détecté ({}).",
+            conflicts.join(", ")
+        ));
+    }
     let gpus = gpu::detect_all_gpus();
     let target_gpu = gpus
         .iter()
@@ -1827,7 +2040,7 @@ pub fn run_soft_gpu_qualification() -> Result<SoftGpuQualifyResult, String> {
                 Some(&target_gpu.pnp_id),
                 true,
             );
-            Ok(SoftGpuQualifyResult {
+            let res = SoftGpuQualifyResult {
                 ok: reset.verified,
                 vendor: "nvidia".into(),
                 gpu_name: target_gpu.name.clone(),
@@ -1835,17 +2048,38 @@ pub fn run_soft_gpu_qualification() -> Result<SoftGpuQualifyResult, String> {
                 apply_step,
                 reset_verified: reset.verified,
                 reset_detail: reset.detail,
-            })
+            };
+            let dir = win::program_data_dir();
+            if win::acl::harden_directory_acl(&dir).is_ok() && win::acl::verify_safe_privileged_dir(&dir).is_ok() {
+                if let Ok(bytes) = serde_json::to_vec_pretty(&res) {
+                    let _ = tune_core::state::write_atomic(&dir.join("last-qualify-gpu.json"), &bytes);
+                }
+            }
+            Ok(res)
         }
         gpu::GpuVendor::Amd => {
             let _gpu_lock = win::GpuSessionLock::acquire(10_000)?;
+            let live_snap = gpu::adlx::read_amd_gpu_for_pnp(Some(&target_gpu.pnp_id))?;
+            if live_snap.is_at_factory != Some(true) {
+                return Err(
+                    "Test GPU doux annulé : un réglage GPU AMD personnalisé est déjà actif (IsAtFactory != true). Remettez le GPU aux valeurs d'usine manuellement si vous souhaitez lancer la qualification afin de ne jamais effacer un OC existant."
+                        .into(),
+                );
+            }
+            if live_snap.amd_ranges.is_none() {
+                return Err("Plages matérielles ADLX illisibles : test GPU doux annulé en fail-closed.".into());
+            }
             let soft = tune_core::bounds::AmdGpuTarget {
                 voltage_offset_mv: 0,
                 power_limit_pct: -5,
                 freq_offset_mhz: 0,
                 vram_mhz: None,
             };
-            let apply_step = match gpu::adlx::apply_amd_target_for_pnp(&soft, Some(&target_gpu.pnp_id)) {
+            let apply_step = match gpu::adlx::apply_amd_target_for_pnp_with_override(
+                &soft,
+                Some(&target_gpu.pnp_id),
+                true,
+            ) {
                 Ok((msg, _)) => msg,
                 Err(e) => return Err(format!("Échec étape 1 (Power Limit -5 %) : {e}")),
             };
@@ -1861,5 +2095,114 @@ pub fn run_soft_gpu_qualification() -> Result<SoftGpuQualifyResult, String> {
             })
         }
         gpu::GpuVendor::Intel => Err("Qualification écriture Intel Arc IGCL non encore implémentée.".into()),
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SoftCpuQualifyResult {
+    pub ok: bool,
+    pub vendor: String,
+    pub cpu_name: String,
+    pub physical_cores: u32,
+    pub apply_step: String,
+    pub restore_verified: bool,
+    pub restore_detail: String,
+}
+
+/// Micro-test de qualification CPU ultra-doux et réversible (zéro persistance dans `state.json`).
+/// - Intel : PL1 - 10 W (plus frais) -> relecture MSR 0x610 -> restauration exacte `raw_msr_610` vérifiée.
+/// - AMD Zen 4 / Zen 5 (6/8/16 cœurs) : CO -5 sur tous les cœurs -> relecture -> restauration BIOS exacte vérifiée.
+///
+/// Refuse immédiatement si un outil de tuning externe (conflit) est actif.
+pub fn run_soft_cpu_qualification() -> Result<SoftCpuQualifyResult, String> {
+    if !win::is_admin() {
+        return Err("Droits administrateur (UAC) requis pour --qualify-cpu-soft.".into());
+    }
+    let _lock = win::StateLock::acquire(10_000)?;
+    let conflicts = win::usb_net::detect_external_tuning_conflicts();
+    if !conflicts.is_empty() {
+        return Err(format!(
+            "Test CPU doux refusé : outil d'optimisation externe détecté ({}).",
+            conflicts.join(", ")
+        ));
+    }
+    let snap = cpu::detect_cpu_snapshot();
+    match snap.vendor {
+        cpu::CpuVendor::Intel => {
+            let (origin, locked, _) = cpu::intel_msr::read_intel_pl_origin()?;
+            if locked {
+                return Err("MSR 0x610 verrouillé par le BIOS (Lock = 1) : test d'écriture impossible.".into());
+            }
+            if origin.pl1_watts < 30 {
+                return Err(format!(
+                    "PL1 d'origine ({} W) trop bas pour le micro-test -10 W.",
+                    origin.pl1_watts
+                ));
+            }
+            let soft_pl1 = (origin.pl1_watts - 10).max(tune_core::bounds::INTEL_MIN_POWER_LIMIT_W);
+            let soft_pl2 = origin.pl2_watts.max(soft_pl1);
+            let soft = tune_core::bounds::IntelPlTarget {
+                pl1_watts: soft_pl1,
+                pl2_watts: soft_pl2,
+            };
+            let (apply_step, _) =
+                cpu::intel_msr::apply_power_limits_with_override(&soft, Some(&origin), true)?;
+            let restore = cpu::intel_msr::restore_power_limits_raw_with_override(origin.raw_msr_610, true);
+            let (restore_verified, restore_detail) = match restore {
+                Ok(m) => (true, m),
+                Err(e) => (false, e),
+            };
+            let res = SoftCpuQualifyResult {
+                ok: restore_verified,
+                vendor: "intel".into(),
+                cpu_name: snap.name,
+                physical_cores: snap.physical_cores,
+                apply_step,
+                restore_verified,
+                restore_detail,
+            };
+            let dir = win::program_data_dir();
+            if win::acl::harden_directory_acl(&dir).is_ok() && win::acl::verify_safe_privileged_dir(&dir).is_ok() {
+                if let Ok(bytes) = serde_json::to_vec_pretty(&res) {
+                    let _ = tune_core::state::write_atomic(&dir.join("last-qualify-cpu.json"), &bytes);
+                }
+            }
+            Ok(res)
+        }
+        cpu::CpuVendor::Amd => {
+            let orig = cpu::amd_smu::read_current_co_offsets()?;
+            if orig.is_empty() {
+                return Err("Aucun cœur AMD détecté pour la lecture CO.".into());
+            }
+            if orig.iter().any(|&v| v <= -45) {
+                return Err("Offset CO BIOS déjà <= -45 : micro-test -5 annulé par sécurité.".into());
+            }
+            let soft_vals: Vec<i32> = orig.iter().map(|&v| (v - 5).max(tune_core::bounds::AMD_CO_MIN)).collect();
+            let soft_target = tune_core::bounds::AmdCoTarget { per_core: soft_vals };
+            let (apply_step, _) = cpu::amd_smu::apply_co_offsets_with_override(&soft_target, true)?;
+            let restore_target = tune_core::bounds::AmdCoTarget { per_core: orig };
+            let restore = cpu::amd_smu::apply_co_offsets_with_override(&restore_target, true);
+            let (restore_verified, restore_detail) = match restore {
+                Ok((m, _)) => (true, m),
+                Err(e) => (false, e),
+            };
+            let res = SoftCpuQualifyResult {
+                ok: restore_verified,
+                vendor: "amd".into(),
+                cpu_name: snap.name,
+                physical_cores: snap.physical_cores,
+                apply_step,
+                restore_verified,
+                restore_detail,
+            };
+            let dir = win::program_data_dir();
+            if win::acl::harden_directory_acl(&dir).is_ok() && win::acl::verify_safe_privileged_dir(&dir).is_ok() {
+                if let Ok(bytes) = serde_json::to_vec_pretty(&res) {
+                    let _ = tune_core::state::write_atomic(&dir.join("last-qualify-cpu.json"), &bytes);
+                }
+            }
+            Ok(res)
+        }
+        cpu::CpuVendor::Other => Err("Architecture CPU non prise en charge pour la qualification douce.".into()),
     }
 }

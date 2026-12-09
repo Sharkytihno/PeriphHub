@@ -75,6 +75,17 @@ impl AmdGpuTarget {
     }
 
     pub fn validate(&self, hw_ranges: Option<&AmdGpuRanges>) -> Result<(), String> {
+        self.validate_with_mode(hw_ranges, false)
+    }
+
+    /// Valide une cible GPU AMD. Lorsque `allow_absolute_voltage == true` (RDNA 2/3 qualifié ou
+    /// micro-test `--qualify-gpu-soft`), accepte une tension absolue (`voltage_offset_mv <= 0`
+    /// appliqué sous `voltage_mv.max`) et impose `freq_offset_mhz == 0` (horloge absolue non touchée).
+    pub fn validate_with_mode(
+        &self,
+        hw_ranges: Option<&AmdGpuRanges>,
+        allow_absolute_voltage: bool,
+    ) -> Result<(), String> {
         if !(AMD_GPU_MIN_VOLTAGE_MV..=AMD_GPU_MAX_VOLTAGE_MV).contains(&self.voltage_offset_mv) {
             return Err(format!(
                 "Décalage de tension GPU AMD {} mV refusé (bornes sûres : {}..={} mV, jamais positif)",
@@ -95,27 +106,44 @@ impl AmdGpuTarget {
         }
         if let Some(r) = hw_ranges {
             if !r.voltage_is_offset_mv {
-                return Err(format!(
-                    "Ce GPU AMD expose une tension absolue ({}..={} mV, ex. RDNA 2/3) et non un décalage : toute écriture ADLX est bloquée en attente de qualification bêta.",
-                    r.voltage_mv.min, r.voltage_mv.max
-                ));
-            }
-            if !r.voltage_mv.contains(self.voltage_offset_mv) {
-                return Err(format!(
-                    "Tension {} mV hors plage matérielle ADLX ({}..={})",
-                    self.voltage_offset_mv, r.voltage_mv.min, r.voltage_mv.max
-                ));
+                if !allow_absolute_voltage {
+                    return Err(format!(
+                        "Ce GPU AMD expose une tension absolue ({}..={} mV, ex. RDNA 2/3) et non un décalage : toute écriture ADLX est bloquée en attente de qualification bêta.",
+                        r.voltage_mv.min, r.voltage_mv.max
+                    ));
+                }
+                if self.freq_offset_mhz != 0 {
+                    return Err(
+                        "Sur GPU AMD à tension/fréquence absolue (RDNA 2/3), le décalage fréquence doit rester à 0."
+                            .into(),
+                    );
+                }
+                if let Some(abs_mv) = self.effective_adlx_voltage_mv(r, Some(r.voltage_mv.max))? {
+                    if !r.voltage_mv.contains(abs_mv) || abs_mv > r.voltage_mv.max {
+                        return Err(format!(
+                            "Tension absolue calculée {abs_mv} mV hors plage ADLX ({}..={} mV)",
+                            r.voltage_mv.min, r.voltage_mv.max
+                        ));
+                    }
+                }
+            } else {
+                if !r.voltage_mv.contains(self.voltage_offset_mv) {
+                    return Err(format!(
+                        "Tension {} mV hors plage matérielle ADLX ({}..={})",
+                        self.voltage_offset_mv, r.voltage_mv.min, r.voltage_mv.max
+                    ));
+                }
+                if !r.freq_offset_mhz.contains(self.freq_offset_mhz) {
+                    return Err(format!(
+                        "Fréquence {} MHz hors plage matérielle ADLX ({}..={})",
+                        self.freq_offset_mhz, r.freq_offset_mhz.min, r.freq_offset_mhz.max
+                    ));
+                }
             }
             if !r.power_pct.contains(self.power_limit_pct) {
                 return Err(format!(
                     "Puissance {} % hors plage matérielle ADLX ({}..={})",
                     self.power_limit_pct, r.power_pct.min, r.power_pct.max
-                ));
-            }
-            if !r.freq_offset_mhz.contains(self.freq_offset_mhz) {
-                return Err(format!(
-                    "Fréquence {} MHz hors plage matérielle ADLX ({}..={})",
-                    self.freq_offset_mhz, r.freq_offset_mhz.min, r.freq_offset_mhz.max
                 ));
             }
             if let Some(vram) = self.vram_mhz {
@@ -130,6 +158,38 @@ impl AmdGpuTarget {
             }
         }
         Ok(())
+    }
+
+    /// Calcule la valeur à passer à `IADLXManualGraphicsTuning2::SetGPUVoltage`.
+    /// - En mode offset (RDNA 4) : `Some(self.voltage_offset_mv)`.
+    /// - En mode absolu (RDNA 2/3) : `None` si `voltage_offset_mv == 0` (ne touche pas à la tension usine),
+    ///   sinon part STRICTEMENT de `factory_voltage_mv` (plafonné par `ranges.voltage_mv.max`) afin de
+    ///   ne JAMAIS dépasser la tension d'usine même si le pilote expose une plage max supérieure.
+    pub fn effective_adlx_voltage_mv(
+        &self,
+        ranges: &AmdGpuRanges,
+        factory_voltage_mv: Option<i32>,
+    ) -> Result<Option<i32>, String> {
+        if ranges.voltage_is_offset_mv {
+            return Ok(Some(self.voltage_offset_mv));
+        }
+        if self.voltage_offset_mv == 0 {
+            return Ok(None);
+        }
+        let base_mv = factory_voltage_mv
+            .filter(|&v| ranges.voltage_mv.contains(v))
+            .ok_or_else(|| {
+                "Tension d'usine absolue inconnue : sous-voltage absolu refusé en fail-closed.".to_string()
+            })?
+            .min(ranges.voltage_mv.max);
+        let abs_mv = base_mv.saturating_add(self.voltage_offset_mv);
+        if !ranges.voltage_mv.contains(abs_mv) || abs_mv >= base_mv {
+            return Err(format!(
+                "Tension absolue calculée {abs_mv} mV refusée (usine {base_mv} mV, plage ADLX {}..={} mV)",
+                ranges.voltage_mv.min, ranges.voltage_mv.max
+            ));
+        }
+        Ok(Some(abs_mv))
     }
 }
 
@@ -299,6 +359,19 @@ mod tests {
         };
         assert!(AmdGpuTarget { voltage_offset_mv: -50, power_limit_pct: -10, freq_offset_mhz: 0, vram_mhz: None }.validate(Some(&rdna3_abs)).is_err());
         assert!(AmdGpuTarget { voltage_offset_mv: 0, power_limit_pct: -10, freq_offset_mhz: 0, vram_mhz: None }.validate(Some(&rdna3_abs)).is_err());
+
+        // En mode absolu qualifié / --qualify-gpu-soft : puissance seule ou sous-voltage sûr sous tension usine accepté
+        let soft_pwr = AmdGpuTarget { voltage_offset_mv: 0, power_limit_pct: -5, freq_offset_mhz: 0, vram_mhz: None };
+        assert!(soft_pwr.validate_with_mode(Some(&rdna3_abs), true).is_ok());
+        assert_eq!(soft_pwr.effective_adlx_voltage_mv(&rdna3_abs, None).unwrap(), None);
+
+        let uv_rdna3 = AmdGpuTarget { voltage_offset_mv: -50, power_limit_pct: -10, freq_offset_mhz: 0, vram_mhz: None };
+        assert!(uv_rdna3.validate_with_mode(Some(&rdna3_abs), true).is_ok());
+        // Part de la tension d'usine réelle (1100 mV) même si range.max vaut 1150 mV
+        assert_eq!(uv_rdna3.effective_adlx_voltage_mv(&rdna3_abs, Some(1100)).unwrap(), Some(1050));
+        assert!(uv_rdna3.effective_adlx_voltage_mv(&rdna3_abs, None).is_err());
+
+        assert!(AmdGpuTarget { voltage_offset_mv: -50, power_limit_pct: -10, freq_offset_mhz: -100, vram_mhz: None }.validate_with_mode(Some(&rdna3_abs), true).is_err());
     }
 
     #[test]

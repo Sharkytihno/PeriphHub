@@ -16,6 +16,10 @@ use tune_core::bounds::{AmdGpuRanges, AmdGpuTarget, IntRange};
 const ADLX_OK: i32 = 0;
 const ADLX_GPUTYPE_DISCRETE: i32 = 2;
 
+/// Porte de qualification pour les GPU AMD à tension absolue (RDNA 2 / RDNA 3).
+/// À passer à `true` après validation terrain via `--qualify-gpu-soft` sur RX 6000 / RX 7000.
+pub const AMD_ABS_VOLTAGE_QUALIFIED: bool = false;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct AdlxIntRange {
@@ -359,47 +363,54 @@ pub fn read_amd_gpu_for_pnp(expected_pnp: Option<&str>) -> Result<GpuSnapshot, S
                 gfx_raw.query_interface("IADLXManualGraphicsTuning2"),
                 pwr_raw.query_interface("IADLXManualPowerTuning"),
             ) {
-                let v_rng = gfx.get_range(9).map(IntRange::from).unwrap_or(IntRange { min: 0, max: 0, step: 1 });
-                let f_rng = gfx.get_range(6).map(IntRange::from).unwrap_or(IntRange { min: -500, max: 0, step: 1 });
-                let p_rng = pwr.get_range(3).map(IntRange::from).unwrap_or(IntRange { min: -30, max: 0, step: 1 });
-                is_offset_mode = v_rng.min < 0 && v_rng.max <= 0;
+                if let (Ok(vr_raw_i), Ok(fr_raw_i), Ok(pr_raw_i)) =
+                    (gfx.get_range(9), gfx.get_range(6), pwr.get_range(3))
+                {
+                    let v_rng = IntRange::from(vr_raw_i);
+                    let f_rng = IntRange::from(fr_raw_i);
+                    let p_rng = IntRange::from(pr_raw_i);
+                    if v_rng.min < v_rng.max && p_rng.min < p_rng.max {
+                        is_offset_mode = v_rng.min < 0 && v_rng.max <= 0;
 
-                let mut vram_rng = None;
-                let mut vram_cur = None;
-                if sup_vram {
-                    if let Ok(vr_raw) = ts.call_gpu_out_ptr(15, &gpu) {
-                        if let Ok(vr) = vr_raw.query_interface("IADLXManualVRAMTuning2") {
-                            vram_rng = vr.get_range(7).ok().map(IntRange::from);
-                            vram_cur = vr.get_i32(8).ok();
+                        let mut vram_rng = None;
+                        let mut vram_cur = None;
+                        if sup_vram {
+                            if let Ok(vr_raw) = ts.call_gpu_out_ptr(15, &gpu) {
+                                if let Ok(vr) = vr_raw.query_interface("IADLXManualVRAMTuning2") {
+                                    vram_rng = vr.get_range(7).ok().map(IntRange::from);
+                                    vram_cur = vr.get_i32(8).ok();
+                                }
+                            }
                         }
+                        let vram_default = vram_rng.map(|r| r.min);
+                        amd_ranges = Some(AmdGpuRanges {
+                            voltage_mv: v_rng,
+                            power_pct: p_rng,
+                            freq_offset_mhz: f_rng,
+                            vram_mhz: vram_rng,
+                            vram_default_mhz: vram_default,
+                            voltage_is_offset_mv: is_offset_mode,
+                        });
+                        amd_current = Some(AmdGpuTarget {
+                            voltage_offset_mv: gfx.get_i32(10).unwrap_or(0),
+                            power_limit_pct: pwr.get_i32(4).unwrap_or(0),
+                            freq_offset_mhz: gfx.get_i32(7).unwrap_or(0),
+                            vram_mhz: vram_cur,
+                        });
                     }
                 }
-                let vram_default = vram_rng.map(|r| r.min);
-                amd_ranges = Some(AmdGpuRanges {
-                    voltage_mv: v_rng,
-                    power_pct: p_rng,
-                    freq_offset_mhz: f_rng,
-                    vram_mhz: vram_rng,
-                    vram_default_mhz: vram_default,
-                    voltage_is_offset_mv: is_offset_mode,
-                });
-                amd_current = Some(AmdGpuTarget {
-                    voltage_offset_mv: gfx.get_i32(10).unwrap_or(0),
-                    power_limit_pct: pwr.get_i32(4).unwrap_or(0),
-                    freq_offset_mhz: gfx.get_i32(7).unwrap_or(0),
-                    vram_mhz: vram_cur,
-                });
             }
         }
     }
 
     let (drv_ver, _) = crate::win::read_gpu_driver_for_pnp(&pnp);
     let pnp_valid = !pnp.trim().is_empty();
-    let tuning_supported = sup_gfx && sup_pwr && is_offset_mode && pnp_valid;
+    let voltage_writable = is_offset_mode || AMD_ABS_VOLTAGE_QUALIFIED;
+    let tuning_supported = sup_gfx && sup_pwr && voltage_writable && pnp_valid;
     let beta_note = if !pnp_valid {
         Some("Identifiant PnP ADLX illisible : écriture désactivée en fail-closed.".into())
-    } else if sup_gfx && sup_pwr && !is_offset_mode {
-        Some("Ce GPU AMD (ex. RDNA 2/3) expose une tension absolue mV plutôt qu'un décalage négatif : écriture désactivée tant que non qualifiée en bêta matérielle.".into())
+    } else if sup_gfx && sup_pwr && !voltage_writable {
+        Some("Ce GPU AMD (ex. RDNA 2/3) expose une tension absolue mV plutôt qu'un décalage négatif : utilisez le test doux 1 clic pour le qualifier.".into())
     } else {
         None
     };
@@ -413,7 +424,7 @@ pub fn read_amd_gpu_for_pnp(expected_pnp: Option<&str>) -> Result<GpuSnapshot, S
         is_at_factory,
         tuning_supported,
         requires_admin_for_write: false,
-        hardware_beta_required: !is_offset_mode,
+        hardware_beta_required: !voltage_writable,
         beta_note,
         amd_ranges,
         amd_current,
@@ -432,16 +443,38 @@ pub fn read_metrics() -> Result<GpuMetrics, String> {
 
 /// Retourne `(message, pnp_id)` après application atomique vérifiée sur le GPU ciblé par `expected_pnp` (I10 / I16).
 pub fn apply_amd_target_for_pnp(target: &AmdGpuTarget, expected_pnp: Option<&str>) -> Result<(String, String), String> {
+    apply_amd_target_for_pnp_with_override(target, expected_pnp, false)
+}
+
+/// Variante avec `allow_qualify` réservée au micro-test `--qualify-gpu-soft` (puissance -5 %, remise usine immédiate)
+/// permettant de qualifier les GPU RDNA 2/3 à tension absolue sans ouvrir l'écriture normale.
+pub fn apply_amd_target_for_pnp_with_override(
+    target: &AmdGpuTarget,
+    expected_pnp: Option<&str>,
+    allow_qualify: bool,
+) -> Result<(String, String), String> {
     let snap = read_amd_gpu_for_pnp(expected_pnp)?;
     if snap.pnp_id.trim().is_empty() {
         return Err("Écriture GPU AMD refusée : identifiant PnP de la carte illisible (fail-closed).".into());
     }
-    if !snap.tuning_supported {
+    let ranges = snap
+        .amd_ranges
+        .as_ref()
+        .ok_or_else(|| "Plages ADLX indisponibles pour ce GPU AMD.".to_string())?;
+    let allow_abs = AMD_ABS_VOLTAGE_QUALIFIED || allow_qualify;
+    if !snap.tuning_supported && !(allow_qualify && !ranges.voltage_is_offset_mv) {
         return Err(snap.beta_note.unwrap_or_else(|| {
             "Ce GPU AMD n'est pas ouvert à l'écriture ADLX (mode de tension absolue ou non qualifié).".into()
         }));
     }
-    target.validate(snap.amd_ranges.as_ref())?;
+    target.validate_with_mode(Some(ranges), allow_abs)?;
+    let factory_mv = if snap.is_at_factory == Some(true) {
+        snap.amd_current.as_ref().map(|c| c.voltage_offset_mv)
+    } else {
+        None
+    };
+    let desired_mv = target.effective_adlx_voltage_mv(ranges, factory_mv)?;
+    let is_offset_mode = ranges.voltage_is_offset_mv;
 
     let sess = AdlxSession::open()?;
     let (gpu, name, pnp, _) = sess.discrete_gpu_matching_pnp(Some(&snap.pnp_id))?;
@@ -466,13 +499,17 @@ pub fn apply_amd_target_for_pnp(target: &AmdGpuTarget, expected_pnp: Option<&str
     let apply_res: Result<String, String> = (|| {
         pwr.set_i32(5, target.power_limit_pct)
             .map_err(|r| format!("SetPowerLimit({}) échec ({r})", target.power_limit_pct))?;
-        gfx.set_i32(8, target.freq_offset_mhz)
-            .map_err(|r| format!("SetGPUMaxFrequency({}) échec ({r})", target.freq_offset_mhz))?;
+        if is_offset_mode {
+            gfx.set_i32(8, target.freq_offset_mhz)
+                .map_err(|r| format!("SetGPUMaxFrequency({}) échec ({r})", target.freq_offset_mhz))?;
+        }
         if let (Some(vm), Some(vr)) = (target.vram_mhz, &vram) {
             vr.set_i32(9, vm).map_err(|r| format!("SetMaxVRAMFrequency({vm}) échec ({r})"))?;
         }
-        gfx.set_i32(11, target.voltage_offset_mv)
-            .map_err(|r| format!("SetGPUVoltage({}) échec ({r})", target.voltage_offset_mv))?;
+        if let Some(mv) = desired_mv {
+            gfx.set_i32(11, mv)
+                .map_err(|r| format!("SetGPUVoltage({mv}) échec ({r})"))?;
+        }
 
         let r_pwr = pwr.get_i32(4).map_err(|r| format!("relecture puissance ({r})"))?;
         let r_frq = gfx.get_i32(7).map_err(|r| format!("relecture fréquence ({r})"))?;
@@ -483,11 +520,22 @@ pub fn apply_amd_target_for_pnp(target: &AmdGpuTarget, expected_pnp: Option<&str
                 return Err(format!("relecture VRAM ADLX divergente : attendu {vm} MHz, relu {r_vram} MHz"));
             }
         }
-        if r_pwr != target.power_limit_pct || r_frq != target.freq_offset_mhz || r_mv != target.voltage_offset_mv {
+        if r_pwr != target.power_limit_pct {
             return Err(format!(
-                "relecture ADLX divergente : attendu ({} mV, {} %, {} MHz), relu ({r_mv} mV, {r_pwr} %, {r_frq} MHz)",
-                target.voltage_offset_mv, target.power_limit_pct, target.freq_offset_mhz
+                "relecture puissance ADLX divergente : attendu {} %, relu {r_pwr} %",
+                target.power_limit_pct
             ));
+        }
+        if is_offset_mode && r_frq != target.freq_offset_mhz {
+            return Err(format!(
+                "relecture fréquence ADLX divergente : attendu {} MHz, relu {r_frq} MHz",
+                target.freq_offset_mhz
+            ));
+        }
+        if let Some(mv) = desired_mv {
+            if r_mv != mv {
+                return Err(format!("relecture tension ADLX divergente : attendu {mv} mV, relu {r_mv} mV"));
+            }
         }
         Ok(format!("{name} : appliqué et vérifié ({r_mv} mV, puissance {r_pwr} %, freq {r_frq} MHz)"))
     })();
@@ -539,12 +587,11 @@ fn verify_factory_readback(ts: &AdlxObj, gpu: &AdlxObj) -> (bool, bool) {
         };
         let is_off = v_rng.min_value < 0 && v_rng.max_value <= 0;
         let pwr_ok = pwr.get_i32(4).ok() == Some(0);
-        let frq_ok = gfx.get_i32(7).ok() == Some(0);
-        let v_ok = if is_off {
-            gfx.get_i32(10).ok() == Some(0)
+        let (frq_ok, v_ok) = if is_off {
+            (gfx.get_i32(7).ok() == Some(0), gfx.get_i32(10).ok() == Some(0))
         } else {
-            // Mode tension absolue (non ouvert à l'écriture) : exige au moins une lecture valide + IsAtFactory
-            gfx.get_i32(10).is_ok()
+            // Mode absolu (RDNA 2/3) : GetGPUMaxFrequency/GetGPUVoltage retournent les valeurs usine absolues (> 0)
+            (gfx.get_i32(7).is_ok(), gfx.get_i32(10).is_ok())
         };
         pwr_ok && frq_ok && v_ok
     })();

@@ -391,6 +391,11 @@ async fn tune_qualify_gpu_soft() -> Result<Value, String> {
 }
 
 #[tauri::command]
+async fn tune_qualify_cpu_soft() -> Result<Value, String> {
+    blocking(tune::qualify_cpu_soft_action).await
+}
+
+#[tauri::command]
 fn tune_bench_start(
     bm: State<'_, tune::BenchManager>,
     mode: String,
@@ -688,6 +693,7 @@ fn main() {
             tune_rollback_all,
             tune_qualify_report,
             tune_qualify_gpu_soft,
+            tune_qualify_cpu_soft,
             tune_bench_start,
             tune_bench_status,
             tune_bench_stop,

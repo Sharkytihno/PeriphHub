@@ -284,6 +284,36 @@ pub fn file_version_string(path: &str) -> Option<String> {
     }
 }
 
+const EXTERNAL_TUNING_KEYWORDS: &[&str] = &[
+    "ryzenmaster",
+    "afterburner",
+    "throttlestop",
+    "curveoptimizer",
+    "undervolt",
+    "overclock",
+    "optimisation",
+    "gpu-adlx",
+    "cpu-co",
+];
+
+/// Convertit un libellé de conflit externe en catégorie anonyme (jamais de chemin/nom d'utilisateur dans les rapports envoyés).
+pub fn categorize_external_conflict(raw: &str) -> &'static str {
+    let low = raw.to_ascii_lowercase();
+    if low.contains("ryzenmaster") {
+        "external_ryzen_master"
+    } else if low.contains("afterburner") {
+        "external_afterburner"
+    } else if low.contains("throttlestop") {
+        "external_throttlestop"
+    } else if low.contains("gpu-adlx") {
+        "external_gpu_tuning_task"
+    } else if low.contains("cpu-co") || low.contains("curveoptimizer") {
+        "external_cpu_tuning_task"
+    } else {
+        "external_tuning_task"
+    }
+}
+
 /// Détecte de façon générique (sans aucun nom/chemin personnel — I18) des outils ou tâches
 /// externes de tuning au démarrage pouvant entrer en conflit avec la persistance PeriphHub.
 pub fn detect_external_tuning_conflicts() -> Vec<String> {
@@ -293,27 +323,25 @@ pub fn detect_external_tuning_conflicts() -> Vec<String> {
         r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree",
         KEY_READ,
     ) {
-        let keywords = ["ryzenmaster", "afterburner", "throttlestop", "curveoptimizer", "undervolt", "gpu-adlx", "cpu-co"];
         for name in tree.enum_keys().flatten() {
             if name.starts_with("PeriphHub") {
                 continue;
             }
             let low = name.to_ascii_lowercase();
-            if keywords.iter().any(|k| low.contains(k)) {
+            if EXTERNAL_TUNING_KEYWORDS.iter().any(|k| low.contains(k)) {
                 found.push(format!("Tâche planifiée : {name}"));
             }
         }
     }
     // Énumération récursive via COM `ITaskService` (toutes langues Windows + sous-dossiers, I17)
     if let Ok(paths) = crate::win::tasks::list_all_task_paths() {
-        let keywords = ["ryzenmaster", "afterburner", "throttlestop", "curveoptimizer", "undervolt", "gpu-adlx", "cpu-co"];
         for raw_path in paths {
             let clean = raw_path.trim_start_matches('\\');
             if clean.is_empty() || clean.starts_with("PeriphHub") || clean.contains("\\PeriphHub") {
                 continue;
             }
             let low = clean.to_ascii_lowercase();
-            if keywords.iter().any(|k| low.contains(k)) && !found.iter().any(|x| x.contains(clean)) {
+            if EXTERNAL_TUNING_KEYWORDS.iter().any(|k| low.contains(k)) && !found.iter().any(|x| x.contains(clean)) {
                 found.push(format!("Tâche planifiée : {clean}"));
             }
         }

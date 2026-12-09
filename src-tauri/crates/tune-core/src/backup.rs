@@ -49,6 +49,9 @@ pub struct OriginalBackup {
     #[serde(default)]
     pub cpu_co_written_boot_id: String,
     pub intel_pl: Option<IntelPlOrigin>,
+    /// BootId dans lequel PeriphHub a écrit MSR 0x610 Intel PL1/PL2.
+    #[serde(default)]
+    pub intel_pl_written_boot_id: String,
     /// PnP ID du GPU effectivement modifié par PeriphHub (vide = PeriphHub n'a touché aucun GPU -> rollback ne touche aucun GPU !).
     #[serde(default)]
     pub modified_gpu_pnp_id: String,
@@ -115,6 +118,17 @@ impl OriginalBackup {
     pub fn clear_cpu_co_origin(&mut self) {
         self.cpu_co_bios = None;
         self.cpu_co_written_boot_id.clear();
+    }
+
+    pub fn update_intel_pl_origin_for_new_boot(&mut self, cpu_id: &str, origin: IntelPlOrigin, boot_id: &str) {
+        self.cpu_identity = cpu_id.to_string();
+        self.intel_pl = Some(origin);
+        self.intel_pl_written_boot_id = boot_id.to_string();
+    }
+
+    pub fn clear_intel_pl_origin(&mut self) {
+        self.intel_pl = None;
+        self.intel_pl_written_boot_id.clear();
     }
 
     pub fn record_gpu_modified(&mut self, vendor: &str, pnp_id: &str) {

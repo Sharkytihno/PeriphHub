@@ -334,10 +334,21 @@ pub fn read_amd_snapshot(name: &str, cores: u32) -> Result<CpuSnapshot, String> 
 
 /// Applique les offsets Curve Optimizer sur Zen 5 avec lecture initiale OBLIGATOIRE (C2, C4),
 /// validation des valeurs `before` et rollback atomique incluant le cœur courant.
-pub fn apply_co_offsets(target: &AmdCoTarget) -> Result<(String, Vec<i32>), String> {
+/// Lorsque `allow_qualify == true`, autorise uniquement le test doux sur Zen 4 (Raphael) et
+/// Zen 5 double-CCD (12/16 cœurs), JAMAIS sur Zen 3 (Vermeer, opcodes non vérifiés).
+pub fn apply_co_offsets_with_override(
+    target: &AmdCoTarget,
+    allow_qualify: bool,
+) -> Result<(String, Vec<i32>), String> {
     let ctx = SmuCtx::open()?;
     let (label, writable, _) = ctx.codename_policy();
-    if !writable {
+    // Masque `core_mask(core)` exact uniquement pour CCD complet sans cœurs désactivés en usine (8 ou 16 cœurs).
+    // Les puces à cœurs fusionnés (6 ou 12 cœurs) seront ouvertes une fois la carte de topologie CCD/APIC lue.
+    let topology_supported = matches!(ctx.cores, 8 | 16);
+    let qualify_eligible = allow_qualify
+        && topology_supported
+        && (ctx.code_name == CODE_GRANITE_RIDGE || ctx.code_name == CODE_RAPHAEL);
+    if !writable && !qualify_eligible {
         return Err(format!("Écriture Curve Optimizer refusée : {label} ({} cœurs)", ctx.cores));
     }
     target.validate(ctx.cores)?;
@@ -393,6 +404,10 @@ pub fn apply_co_offsets(target: &AmdCoTarget) -> Result<(String, Vec<i32>), Stri
         format!("Curve Optimizer appliqué et relu {}/{} ({})", ctx.cores, ctx.cores, ways.join(" ")),
         before,
     ))
+}
+
+pub fn apply_co_offsets(target: &AmdCoTarget) -> Result<(String, Vec<i32>), String> {
+    apply_co_offsets_with_override(target, false)
 }
 
 #[cfg(test)]

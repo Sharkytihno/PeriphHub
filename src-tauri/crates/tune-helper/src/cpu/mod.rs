@@ -101,8 +101,13 @@ pub fn apply_cpu_target(target: &CpuProfileTarget) -> Result<(String, Option<Vec
             let (msg, before) = amd_smu::apply_co_offsets(target)?;
             Ok((msg, Some(before)))
         }
-        CpuProfileTarget::IntelPl { target, .. } => {
-            let msg = intel_msr::apply_power_limits(target)?;
+        CpuProfileTarget::IntelPl { target, origin_pl1_w, origin_pl2_w } => {
+            let orig = (*origin_pl1_w > 0 && *origin_pl2_w > 0).then_some(tune_core::backup::IntelPlOrigin {
+                pl1_watts: *origin_pl1_w,
+                pl2_watts: *origin_pl2_w,
+                raw_msr_610: 0,
+            });
+            let (msg, _) = intel_msr::apply_power_limits(target, orig.as_ref())?;
             Ok((msg, None))
         }
     }
@@ -121,7 +126,7 @@ pub fn rollback_cpu_target(target: &CpuProfileTarget) -> Result<String, String> 
             Ok(msg)
         }
         CpuProfileTarget::IntelPl { .. } => {
-            Err("aucune écriture Intel effectuée (mode lecture seule)".into())
+            Err("restauration Intel PL1/PL2 nécessite raw_msr_610 depuis backup-machine.json".into())
         }
     }
 }

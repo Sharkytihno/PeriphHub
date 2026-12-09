@@ -256,9 +256,27 @@ fn main() {
             }
         }
 
+        "--qualify-cpu-soft" => {
+            if let Err(c) = require_admin_cli(cmd) {
+                c
+            } else {
+                attach_console_if_present();
+                match ops::run_soft_cpu_qualification() {
+                    Ok(res) => {
+                        println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
+                        if res.ok { 0 } else { 1 }
+                    }
+                    Err(e) => {
+                        eprintln!("Erreur qualification CPU douce : {e}");
+                        1
+                    }
+                }
+            }
+        }
+
         _ => {
             attach_console_if_present();
-            eprintln!("Usage : PeriphHubTune.exe [--service | --watchdog-boot | --watchdog-logon | --rearm [all|cpu|gpu] | --rollback-all | --rollback-user | --diag | --gpu-read | --gpu-metrics | --cpu-read | --versions | --qualify | --qualify-gpu-soft]");
+            eprintln!("Usage : PeriphHubTune.exe [--service | --watchdog-boot | --watchdog-logon | --rearm [all|cpu|gpu] | --rollback-all | --rollback-user | --diag | --gpu-read | --gpu-metrics | --cpu-read | --versions | --qualify | --qualify-gpu-soft | --qualify-cpu-soft]");
             2
         }
     };

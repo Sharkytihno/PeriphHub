@@ -222,19 +222,30 @@ test('Optimisation : annulation confirmation 15 s fréquence écran restaure la 
   assert.equal(fixCall.args.persist, true);
 });
 
-test('Optimisation : détection qualification matériel (RTX / Intel) et masquage si déjà qualifié', async () => {
+test('Optimisation : détection qualification matériel (RTX / Intel / Zen 4) et masquage si déjà qualifié', async () => {
   const { api } = loadTuneEnv(async () => ({ ok: true }));
   const q1 = api.tuneNeedsQualification({
     gpus: [{ vendor: 'nvidia', name: 'NVIDIA GeForce RTX 5070', tuning_supported: false, hardware_beta_required: true }],
-    cpu: { vendor: 'amd', name: 'AMD Ryzen 7 7800X3D', co_supported: false, pl_supported: false },
+    cpu: { vendor: 'amd', name: 'AMD Ryzen 7 7800X3D', amd_codename: 'Raphael (Zen 4 / Ryzen 7000)', tuning_supported: false, hardware_beta_required: true },
   });
   assert.equal(q1.needed, true);
   assert.equal(q1.hasSoftGpuTest, true);
+  assert.equal(q1.hasSoftCpuTest, true);
   assert.equal(q1.labels.length, 2);
+
+  const qIntel = api.tuneNeedsQualification({
+    gpus: [{ vendor: 'amd', name: 'AMD Radeon RX 7800 XT', tuning_supported: false, hardware_beta_required: true }],
+    cpu: { vendor: 'intel', name: 'Intel Core i7-14700K', tuning_supported: false, hardware_beta_required: true, intel_pl_locked: false },
+  });
+  assert.equal(qIntel.needed, true);
+  assert.equal(qIntel.hasSoftGpuTest, true);
+  assert.equal(qIntel.hasSoftCpuTest, true);
 
   const q2 = api.tuneNeedsQualification({
     gpus: [{ vendor: 'amd', name: 'AMD Radeon RX 9000 Test', tuning_supported: true, hardware_beta_required: false }],
-    cpu: { vendor: 'amd', name: 'AMD Ryzen 9000 Test CPU', co_supported: true, pl_supported: false },
+    cpu: { vendor: 'amd', name: 'AMD Ryzen 9000 Test CPU', tuning_supported: true, hardware_beta_required: false },
   });
   assert.equal(q2.needed, false);
+  assert.equal(q2.hasSoftGpuTest, false);
+  assert.equal(q2.hasSoftCpuTest, false);
 });
