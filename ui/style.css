@@ -216,7 +216,10 @@ h3.sect:first-child { margin-top: 16px; }
 .lvls { display: grid; gap: 6px; width: 100%; }
 .lvl { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: center; gap: 10px; }
 .lvl > .row-inline { flex-wrap: nowrap; min-width: 0; }
-.lvl input[type=range] { width: 220px; flex: 0 1 220px; }
+.lvl input[type=range] { width: 220px; min-width: 60px; flex: 0 1 220px; }
+.lvl .val { flex: none; white-space: nowrap; }
+/* Dans une carte étroite (ventilateurs…), le libellé ne réserve pas 220 px : sinon le curseur sort de la carte */
+.scard .lvl { grid-template-columns: auto minmax(0, 1fr); }
 .lvl > .muted { padding-left: 2px; }
 .eq { display: flex; gap: 2px; margin: 10px 0 6px; flex-wrap: wrap; padding: 12px 8px 8px; border-radius: 12px; background: var(--inset); border: 1px solid var(--line); }
 .eqb { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 46px; }
