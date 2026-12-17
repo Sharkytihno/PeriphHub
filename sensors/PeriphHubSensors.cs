@@ -92,7 +92,8 @@ public class SensorsService : ServiceBase
     const long IDLE_MS = 180000;
     volatile bool stopping;
     long lastAsk;
-    long reapplyAt; // sortie de veille, changement d'alimentation : profil et courbes ASUS renvoyés
+    long reapplyAt;     // sortie de veille, changement d'alimentation : profil ASUS et ventilateurs renvoyés
+    long reapplyAt2;    // 2e passage différé après reprise (certains BIOS réinitialisent SuperIO après 3-5 s)
     string latest = "{\"v\":1,\"ready\":false}";
     readonly object gate = new object();
     Thread worker, server, commands;
@@ -142,7 +143,11 @@ public class SensorsService : ServiceBase
     {
         if (s == PowerBroadcastStatus.ResumeAutomatic || s == PowerBroadcastStatus.ResumeSuspend
             || s == PowerBroadcastStatus.PowerStatusChange)
-            Interlocked.Exchange(ref reapplyAt, Now() + 3000);
+        {
+            long now = Now();
+            Interlocked.Exchange(ref reapplyAt, now + 2000);
+            Interlocked.Exchange(ref reapplyAt2, now + 6000);
+        }
         return true;
     }
 
@@ -174,17 +179,33 @@ public class SensorsService : ServiceBase
             Set("{\"v\":1,\"ready\":true,\"error\":" + Hw.Str(e.GetType().Name + ": " + e.Message) + ",\"hw\":[]}");
             return;
         }
+        long lastLoop = Now();
         while (!stopping)
         {
             try
             {
+                long now = Now();
+                // Détection de veille moderne (S0ix) où OnPowerEvent peut arriver tard ou manquer
+                if (now - lastLoop > 15000)
+                {
+                    Interlocked.Exchange(ref reapplyAt, now);
+                    Interlocked.Exchange(ref reapplyAt2, now + 5000);
+                }
+                lastLoop = now;
                 lock (Fans.Sync)
                 {
                     long at = Interlocked.Read(ref reapplyAt);
-                    if (at != 0 && Now() >= at)
+                    if (at != 0 && now >= at)
                     {
                         Interlocked.Exchange(ref reapplyAt, 0);
                         Atk.Reapply();
+                        Fans.ForceReapply();
+                    }
+                    long at2 = Interlocked.Read(ref reapplyAt2);
+                    if (at2 != 0 && now >= at2)
+                    {
+                        Interlocked.Exchange(ref reapplyAt2, 0);
+                        Fans.ForceReapply();
                     }
                     string snap = Hw.Snapshot();
                     Fans.Tick();
@@ -192,14 +213,15 @@ public class SensorsService : ServiceBase
                 }
             }
             catch (Exception e) { Set("{\"v\":1,\"ready\":true,\"error\":" + Hw.Str(e.GetType().Name + ": " + e.Message) + ",\"hw\":[]}"); }
-            if (!Fans.Active && Now() - Interlocked.Read(ref lastAsk) > IDLE_MS)
+            if (!Fans.Active && !Fans.HasTests && Now() - Interlocked.Read(ref lastAsk) > IDLE_MS)
             {
                 // Plus personne ne lit et aucun ventilateur n'est piloté : le service s'arrête
                 // (Stop() depuis un autre fil, OnStop attend celui-ci)
                 new Thread(Stop) { IsBackground = true }.Start();
                 return;
             }
-            for (int i = 0; i < 20 && !stopping; i++) Thread.Sleep(100);
+            int steps = Fans.HasTests ? 10 : 20;
+            for (int i = 0; i < steps && !stopping; i++) Thread.Sleep(100);
         }
     }
 
@@ -245,10 +267,10 @@ public class SensorsService : ServiceBase
     }
 
     // Une commande par connexion : une ligne JSON (64 Ko au plus), une ligne JSON en réponse.
-    // Lecture et écriture des données seulement : pas le droit de créer une autre instance du canal.
+    // ReadWrite (0x0002019B) + Synchronize : autorise lecture/écriture sans CreateNewInstance (0x0004).
     void Commands()
     {
-        var ps = Security(PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadAttributes);
+        var ps = Security(PipeAccessRights.ReadWrite);
         while (!stopping)
         {
             try
@@ -394,7 +416,8 @@ public static class Hw
             if (s.SensorType == SensorType.Control && s.Control != null)
                 sb.Append(",\"ctl\":{\"m\":").Append(Str(s.Control.ControlMode.ToString()))
                   .Append(",\"min\":").Append(Num(s.Control.MinSoftwareValue))
-                  .Append(",\"max\":").Append(Num(s.Control.MaxSoftwareValue)).Append('}');
+                  .Append(",\"max\":").Append(Num(s.Control.MaxSoftwareValue))
+                  .Append(",\"sw\":").Append(Num(s.Control.SoftwareValue)).Append('}');
             sb.Append('}');
         }
         sb.Append("]}");
@@ -421,9 +444,27 @@ public static class Fans
     static readonly Dictionary<string, FanCfg> cfg = new Dictionary<string, FanCfg>();
     public static int AsusMode = -1; // profil ASUS choisi (0 Équilibré, 1 Turbo, 2 Silencieux), -1 : jamais
     static readonly Dictionary<string, float> sent = new Dictionary<string, float>(); // consignes envoyées (%)
+    static readonly Dictionary<string, long> testUntil = new Dictionary<string, long>(); // essai temporaire (ms UTC)
+    static readonly Dictionary<string, int> testPct = new Dictionary<string, int>();     // vitesse d'essai (%)
     public static bool Panic;
     static bool boot;
     static string lastError;
+    public const string MIX_CPU_GPU = "mix/cpu-gpu";
+
+    static long UtcMs() { return DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond; }
+
+    public static bool HasTests
+    {
+        get
+        {
+            lock (Sync) return testUntil.Count > 0;
+        }
+    }
+
+    public static void ForceReapply()
+    {
+        sent.Clear();
+    }
 
     // Sécurité : au-delà, 100 % sur toutes les sorties pilotées, jusqu'à être redescendu sous la reprise
     const float CPU_HOT = 90, CPU_OK = 82, GPU_HOT = 85, GPU_OK = 78, SPOT_HOT = 100, SPOT_OK = 92;
@@ -553,7 +594,19 @@ public static class Fans
             first = false;
             sb.Append(Hw.Str(kv.Key)).Append(':').Append(Hw.Num(kv.Value));
         }
-        sb.Append("},\"panic\":").Append(Panic ? "true" : "false")
+        sb.Append("},\"test\":{");
+        first = true;
+        long nowMs = UtcMs();
+        foreach (var kv in testUntil)
+        {
+            long rem = kv.Value - nowMs;
+            if (rem <= 0) continue;
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append(Hw.Str(kv.Key)).Append(':').Append(rem.ToString(CultureInfo.InvariantCulture));
+        }
+        sb.Append("},\"mixTemp\":").Append(Hw.Num(MixCpuGpuTemp()))
+          .Append(",\"panic\":").Append(Panic ? "true" : "false")
           .Append(",\"boot\":").Append(boot ? "true" : "false")
           .Append(",\"minCpu\":").Append(MIN_CPU)
           .Append(",\"hot\":{\"cpu\":").Append(CPU_HOT.ToString(CultureInfo.InvariantCulture))
@@ -584,11 +637,27 @@ public static class Fans
                 {
                     FanCfg old;
                     bool was = cfg.TryGetValue(c.Id, out old) && old.Mode != "auto";
+                    testUntil.Remove(c.Id);
+                    testPct.Remove(c.Id);
+                    sent.Remove(c.Id); // prise en compte immédiate sans inertie de descente
                     if (c.Mode == "auto") cfg.Remove(c.Id); else cfg[c.Id] = c;
                     if (asus) Atk.Reapply(); // ASUS : profil puis courbes (« automatique » : le profil les remet)
                     else if (c.Mode == "auto" && was) Default(c.Id);
                     else Tick();
                 }
+            }
+        }
+        else if (cmd == "test")
+        {
+            string id = d != null && d.TryGetValue("id", out o) ? o as string : null;
+            int pct = Clamp(d != null && d.TryGetValue("pct", out o) ? ToInt(o, 80) : 80, MIN_CPU, 100);
+            int sec = Clamp(d != null && d.TryGetValue("sec", out o) ? ToInt(o, 4) : 4, 1, 10);
+            if (string.IsNullOrEmpty(id) || !IsControl(id)) err = "sortie inconnue sur ce PC";
+            else
+            {
+                testPct[id] = pct;
+                testUntil[id] = UtcMs() + sec * 1000L;
+                Tick();
             }
         }
         else if (cmd == "asus_mode")
@@ -609,7 +678,7 @@ public static class Fans
             AsusMode = -1;
         }
         else err = "commande inconnue";
-        if (err == null)
+        if (err == null && cmd != "test")
         {
             Save();
             SyncBoot();
@@ -655,8 +724,45 @@ public static class Fans
         return n.Contains("cpu") || n.Contains("pump") || n.Contains("aio") || n.Contains("opt");
     }
 
+    static bool IsIgpu(IHardware h)
+    {
+        if (h == null) return false;
+        string n = h.Name ?? "";
+        if (h.HardwareType == HardwareType.GpuIntel && n.IndexOf("Arc", StringComparison.OrdinalIgnoreCase) < 0) return true;
+        if (h.HardwareType == HardwareType.GpuAmd && (string.Equals(n, "AMD Radeon(TM) Graphics", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n, "AMD Radeon Graphics", StringComparison.OrdinalIgnoreCase))) return true;
+        return false;
+    }
+
+    // Sonde combinée « Max Processeur / Carte graphique » (idéale pour les ventilateurs du boîtier)
+    public static float? MixCpuGpuTemp()
+    {
+        float? cpu = null, gpu = null;
+        foreach (ISensor s in Hw.ById.Values)
+        {
+            if (s.SensorType != SensorType.Temperature || !s.Value.HasValue) continue;
+            float v = s.Value.Value;
+            if (v <= 0 || v >= 125) continue;
+            string n = s.Name ?? "";
+            HardwareType k = s.Hardware.HardwareType;
+            if (k == HardwareType.Cpu && (n.IndexOf("Tctl", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("Package", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                if (!cpu.HasValue || v > cpu.Value) cpu = v;
+            }
+            else if ((k == HardwareType.GpuNvidia || k == HardwareType.GpuAmd || k == HardwareType.GpuIntel) && !IsIgpu(s.Hardware))
+            {
+                if (n.IndexOf("Core", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (!gpu.HasValue || v > gpu.Value) gpu = v;
+            }
+        }
+        if (cpu.HasValue && gpu.HasValue) return Math.Max(cpu.Value, gpu.Value);
+        return cpu ?? gpu;
+    }
+
     static float? Temp(string id)
     {
+        if (id == MIX_CPU_GPU) return MixCpuGpuTemp();
         ISensor s;
         if (id == null || !Hw.ById.TryGetValue(id, out s) || s.SensorType != SensorType.Temperature || !s.Value.HasValue) return null;
         float v = s.Value.Value;
@@ -688,9 +794,38 @@ public static class Fans
     {
         UpdatePanic();
         lastError = null;
+        long nowMs = UtcMs();
+
+        // Essais temporaires (ex. « Tester 4 s ») : expiration → retour au réglage ou à la carte mère
+        var expired = new List<string>();
+        foreach (var kv in testUntil)
+            if (nowMs >= kv.Value) expired.Add(kv.Key);
+        foreach (var id in expired)
+        {
+            testUntil.Remove(id);
+            testPct.Remove(id);
+            sent.Remove(id);
+            FanCfg existing;
+            if (!cfg.TryGetValue(id, out existing) || existing.Mode == "auto") Default(id);
+        }
+
+        // Essais actifs en cours
+        foreach (var kv in testUntil)
+        {
+            ISensor s;
+            if (!Hw.ById.TryGetValue(kv.Key, out s) || s.Control == null) continue;
+            IControl ctl = s.Control;
+            float want = Panic ? 100f : (float)testPct[kv.Key];
+            float lo = ctl.MinSoftwareValue, hi = ctl.MaxSoftwareValue;
+            if (hi <= lo) { lo = 0; hi = 100; }
+            float v = lo + (hi - lo) * want / 100f;
+            try { ctl.SetSoftware(v); sent[kv.Key] = want; }
+            catch (Exception e) { lastError = s.Name + " : " + e.Message; }
+        }
+
         foreach (var c in cfg.Values)
         {
-            if (c.Id.StartsWith("asus/") || c.Mode == "auto") continue;
+            if (c.Id.StartsWith("asus/") || c.Mode == "auto" || testUntil.ContainsKey(c.Id)) continue;
             ISensor s;
             if (!Hw.ById.TryGetValue(c.Id, out s) || s.Control == null) continue;
             IControl ctl = s.Control;
@@ -732,6 +867,8 @@ public static class Fans
     // Tout repasse en automatique (arrêt du service, « reset ») ; les réglages gardés ne changent pas
     public static void Release()
     {
+        testUntil.Clear();
+        testPct.Clear();
         foreach (var id in new List<string>(sent.Keys)) Default(id);
         bool asus = AsusMode >= 0;
         foreach (var c in cfg.Values) if (c.Id.StartsWith("asus/") && c.Mode != "auto") asus = true;

@@ -300,14 +300,13 @@ function renderTier1(body) {
       h('div', { class: 'tune-pills' },
         ...(input.anticheats_detected || []).map(a => h('span', { class: 'status ok', title: 'Jamais modifié par PeriphHub' }, `${a} intact`))))));
 
-  const list = h('div', { class: 'tune-list' });
-  for (const f of report.findings || []) {
+  const makeFinding = f => {
     const actBtn = f.action_id ? h('button', {
       class: f.severity === 'warn' || f.severity === 'critical' ? '' : 'ghost',
       onclick: () => tuneRunFindingAction(f.action_id),
     }, f.action_label || 'Appliquer') : null;
 
-    list.append(h('div', { class: `card tune-finding sev-${f.severity}` },
+    return h('div', { class: `card tune-finding sev-${f.severity}` },
       h('div', { class: 'row' },
         h('div', { class: 'tune-fmeta' },
           h('div', { class: 'row-inline' },
@@ -315,9 +314,25 @@ function renderTier1(body) {
             h('strong', {}, f.title),
             f.warranty_safe ? h('span', { class: 'tune-tag' }, '0 risque garantie') : null),
           h('div', { class: 'muted small' }, f.detail)),
-        actBtn)));
+        actBtn));
+  };
+
+  const all = report.findings || [];
+  const attention = all.filter(f => f.severity !== 'ok');
+  const optimal = all.filter(f => f.severity === 'ok');
+
+  if (attention.length) {
+    const list = h('div', { class: 'tune-list' });
+    for (const f of attention) list.append(makeFinding(f));
+    body.append(list);
   }
-  body.append(list);
+  if (optimal.length) {
+    const okList = h('div', { class: 'tune-list' });
+    for (const f of optimal) okList.append(makeFinding(f));
+    body.append(h('details', { class: 'compact-more tune-ok-box', open: attention.length === 0 },
+      h('summary', {}, `${optimal.length} point${optimal.length > 1 ? 's' : ''} déjà optimal${optimal.length > 1 ? 'aux' : ''}`.replace('optimalaux', 'optimaux')),
+      okList));
+  }
 
   if (ram_guide) {
     body.append(renderBiosGuideCard(ram_guide));

@@ -23,6 +23,16 @@ pub fn from_store() -> bool {
     r != APPMODEL_ERROR_NO_PACKAGE
 }
 
+/// Le paquet du Store ne déclare pas la capacité `allowElevation` (refusée par la certification) :
+/// aucune élévation UAC n'y est tentée. Appelé en tête de chaque fonction qui relance en administrateur.
+pub fn deny_store_elevation() -> Result<(), String> {
+    if from_store() {
+        return Err("indisponible dans la version Microsoft Store, qui fonctionne sans droits administrateur :                     installez la version GitHub de PeriphHub pour cette fonction"
+            .into());
+    }
+    Ok(())
+}
+
 async fn find(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>, String> {
     app.updater_builder()
         .timeout(TIMEOUT)

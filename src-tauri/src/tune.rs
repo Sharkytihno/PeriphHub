@@ -172,6 +172,7 @@ fn shell_execute_elevated(exe: &Path, params: &str, timeout_ms: u32) -> Result<O
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE};
 
+    crate::update::deny_store_elevation()?;
     let (verb, file, p) = (wide("runas"), wide(&exe.to_string_lossy()), wide(params));
     unsafe {
         let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();

@@ -3,6 +3,24 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.4.0
+
+- **Pilotage complet et fiable de tous les ventilateurs (CPU, boîtier et GPU AMD RDNA 2/3/4)** :
+  - **Nouveau backend natif AMD ADLX 1.5 (`amdadlx64.dll`)** : prend en charge le pilotage réel des ventilateurs GPU AMD (dont les RX 9070 / 9070 XT où l'ancienne API ADL de LibreHardwareMonitor ne fonctionnait pas), avec vitesse fixe, courbe matérielle 5 points, interrupteur **Zero RPM**, relecture matérielle vérifiée, supervision après veille/dérive Adrenalin et retour d'origine des ventilateurs seuls (sans toucher à l'undervolt ni à la limite de puissance).
+  - **Service `PeriphHubSensors` v2 corrigé et renforcé** : corrige un bug critique de droits sur le canal nommé `PeriphHubSensorsCmd` (`ERROR_ACCESS_DENIED` lors de l'envoi de commandes), ajoute la réapplication automatique après mise en veille (S3 et veille moderne S0ix), la sonde virtuelle **`Max Processeur / Carte graphique`** par défaut pour les ventilateurs boîtier, le **profil global 1 clic** (*Silencieux / Équilibré / Performance / Tout Auto*) et un bouton **`Tester (4 s)`** sur chaque ventilateur pour vérifier concrètement qu'il répond et l'identifier dans le boîtier.
+- **Refonte ergonomique et simplification de l'interface** :
+  - **Barre latérale regroupée par thèmes** (*Mon PC*, *Mes appareils*, *Options*), plus claire et immédiatement lisible.
+  - **Températures et ventilateurs** : bandeau de synthèse en direct (CPU °C, GPU °C, Watts, ventilateur max) + 2 sous-onglets (*Ventilateurs* / *Capteurs et disques*) pour accéder aux ventilateurs sans scroller ; iGPU intégré replié lorsqu'un GPU dédié est présent.
+  - **Options** réorganisées en 3 onglets nets (*Général*, *Barre des tâches & Alertes*, *Avancé & À propos*) avec des descriptions concises.
+  - **Optimisation & Accueil** : les points déjà optimaux du Palier 1 sont regroupés dans un bloc repliable pour mettre immédiatement en avant ce qui nécessite une action ; bandeau diagnostic de l'accueil allégé.
+- **Compatibilité Microsoft Store (MSIX)** : virtualisation de registre ciblée pour l'allègement HKCU et distinction claire des entrées nécessitant la version GitHub.
+
+*In English: Full reliable fan control for CPU, case, and AMD RDNA 2/3/4 GPUs via native ADLX 1.5 (fixed speed, 5-point hardware curve, Zero RPM toggle, verified readback, safe fan-only reset) + fixed PeriphHubSensors named-pipe ACL, sleep/wake re-apply, combined Max(CPU, GPU) case fan source, 1-click global profiles, and per-fan 4s test pulse. Streamlined UI with grouped sidebar navigation, live KPI strip + sub-tabs on Temperatures/Fans, 3-tab Options, and collapsible already-optimal checks in Optimization.*
+
+## 2.3.1
+
+- **Optimisation — Intel PL1/PL2 (MSR 0x610), AMD RDNA 2/3 tension absolue et qualification CPU douce 1 clic**.
+
 ## 2.3.0
 
 - **Optimisation — Qualification matériel 1 clic & relais automatique** : lorsqu'un GPU ou CPU pas encore qualifié (NVIDIA GeForce RTX, CPU Intel, AMD Ryzen Zen 4 / 16 cœurs, Radeon RDNA 2/3, Intel Arc) est détecté, l'onglet Optimisation propose un bouton 1 clic pour envoyer le relevé matériel anonymisé et exécuter un micro-test GPU sans risque (-5 % de puissance → relecture → retour usine 100 % vérifié), ou transmettre le relevé lecture seule automatiquement si l'envoi de diagnostics est activé.

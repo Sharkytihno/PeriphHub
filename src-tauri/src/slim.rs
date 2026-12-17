@@ -166,17 +166,21 @@ pub fn plan(id: &str) -> Result<Value, String> {
     let v = &all[vi];
     let entries = active_entries(v);
     let running = vendor_procs(vi, &all);
+    let store = crate::update::from_store();
     let items: Vec<Value> = entries
         .iter()
         .map(|e| {
             json!({
                 "id": entry_id(e), "kind": e.kind, "name": e.name,
                 "admin": needs_admin(e),
+                // Version Store : seuls les lancements propres à l'utilisateur (HKCU) sont modifiables
+                "blocked": store && needs_admin(e),
             })
         })
         .collect();
     Ok(json!({
         "vendor": v.id, "name": v.name,
+        "store": store,
         "items": items,
         "running": running.len(),
         "bytes": running.iter().map(|p| p.2).sum::<u64>(),
@@ -379,6 +383,7 @@ fn elevate(ops: &[Op]) -> Result<bool, String> {
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SW_HIDE};
 
+    crate::update::deny_store_elevation()?;
     let json = serde_json::to_vec(ops).map_err(|e| e.to_string())?;
     let hex: String = json.iter().map(|b| format!("{b:02x}")).collect();
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -425,7 +430,9 @@ fn execute(user: Vec<Op>, mut admin: Vec<Op>) -> Result<bool, String> {
             admin.push(op);
         }
     }
-    if admin.is_empty() {
+    // Version Store : jamais d'élévation. Ce qui demande des droits reste tel quel ; le bilan
+    // (relu dans Windows) le signale comme « pas modifié ».
+    if admin.is_empty() || crate::update::from_store() {
         return Ok(true);
     }
     elevate(&admin)
@@ -452,7 +459,13 @@ fn prepare(vi: usize, all: &[vendors::Vendor], ids: Option<&[String]>, close: bo
     let v = &all[vi];
     let entries = active_entries(v);
     // ids absents : tous les lancements automatiques actifs (« Tout alléger »)
-    let chosen: Vec<&startup::Entry> = entries.iter().filter(|e| ids.is_none_or(|ids| ids.contains(&entry_id(e)))).collect();
+    let store = crate::update::from_store();
+    let chosen: Vec<&startup::Entry> = entries
+        .iter()
+        .filter(|e| ids.is_none_or(|ids| ids.contains(&entry_id(e))))
+        // Version Store : rien qui demande des droits administrateur (services, tâches, HKLM)
+        .filter(|e| !(store && needs_admin(e)))
+        .collect();
     let before_bytes = measure(vi, all);
     let launch = guess_launch(v, &entries);
 

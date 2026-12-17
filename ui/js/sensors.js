@@ -6,6 +6,13 @@ let sensLast = null;      // dernière réponse de sensors_read
 let sensErr = '';
 let sensBusy = false;     // installation en cours
 let sensTimer = 0;
+let tempsSubTab = (() => { try { return localStorage.getItem('tempsSubTab') || 'fans'; } catch { return 'fans'; } })();
+
+function setTempsSubTab(tab) {
+  tempsSubTab = tab;
+  try { localStorage.setItem('tempsSubTab', tab); } catch {}
+  renderSensors();
+}
 
 const SENS_KIND = {
   Cpu: 'Processeur', GpuNvidia: 'Carte graphique', GpuAmd: 'Carte graphique', GpuIntel: 'Carte graphique',
@@ -155,10 +162,77 @@ function sensIntro() {
     h('button', { class: 'lg', disabled: sensBusy, onclick: () => sensAdmin('install') }, sensBusy ? 'Installation…' : winOk('Activer (une validation Windows)')));
 }
 
+function renderTempsHeader(v) {
+  const kpiBox = $('tempsKpi');
+  const tabBox = $('tempsTabs');
+  const adlx = typeof fcAdlxOn === 'function' && fcAdlxOn();
+  const hasSensors = !!(v?.installed && v?.ready);
+  const hasFans = adlx || !!(hasSensors && v?.fan);
+
+  if (kpiBox) {
+    if (!hasSensors && !adlx) {
+      kpiBox.replaceChildren();
+    } else {
+      const hw = v?.hw || [];
+      const cpu = hw.find(x => x.k === 'Cpu');
+      const cpuT = cpu ? sensMain(cpu) : null;
+      const cpuW = cpu ? sensPower(cpu) : null;
+      const dgpu = hw.find(x => /^Gpu/.test(x.k) && !sensIgpu(x));
+      const gpuT = dgpu ? sensMain(dgpu) : (adlx && gpuFanLast?.tempCore != null ? { v: gpuFanLast.tempCore, n: 'GPU Core' } : null);
+      const gpuW = dgpu ? sensPower(dgpu) : null;
+      const totalW = hw.filter(x => !sensIgpu(x)).reduce((a, x) => a + (sensPower(x)?.v || 0), 0);
+      const wallW = totalW > 0 ? Math.round((totalW + 50) / 0.88 / 10) * 10 : null;
+      const rpms = [];
+      for (const x of hw) for (const s of x.s || []) if (s.k === 'Fan' && s.v > 0 && s.v < 20000) rpms.push(s.v);
+      if (adlx && gpuFanLast?.rpm > 0) rpms.push(gpuFanLast.rpm);
+      const manual = (v?.fan?.cfg?.length || 0) + (adlx && gpuFanLast?.cfg?.mode && gpuFanLast.cfg.mode !== 'auto' ? 1 : 0);
+
+      const kpi = (lbl, val, cls, sub) => h('div', { class: 'kpi' },
+        h('span', { class: 'klbl' }, lbl),
+        h('span', { class: 'kval ' + (cls || '') }, val),
+        sub ? h('span', { class: 'ksub' }, sub) : null);
+
+      const items = [];
+      if (cpuT) items.push(kpi('Processeur', fmtT(cpuT.v), sensLevel(cpu, cpuT.v, cpuT.n), cpuW ? fmtW(cpuW.v) : cpu?.n || ''));
+      if (gpuT) items.push(kpi('Carte graphique', fmtT(gpuT.v), dgpu ? sensLevel(dgpu, gpuT.v, gpuT.n) : '',
+        gpuW ? fmtW(gpuW.v) : (adlx && gpuFanLast?.tempHotspot != null ? `Point chaud ${fmtT(gpuFanLast.tempHotspot)}` : '')));
+      if (totalW > 0) items.push(kpi('Consommation', fmtW(totalW), '', wallW ? `≈ ${wallW} W à la prise` : ''));
+      items.push(kpi('Ventilateurs', rpms.length ? `${Math.round(Math.max(...rpms)).toLocaleString(LOCALE)} tr/min` : '0 tr/min',
+        '', manual ? `${manual} piloté${manual > 1 ? 's' : ''}` : 'Mode automatique'));
+      kpiBox.replaceChildren(h('div', { class: 'kpistrip' }, ...items));
+    }
+  }
+
+  if (tabBox) {
+    if (!hasSensors && !adlx) {
+      tabBox.replaceChildren();
+    } else {
+      const active = (tempsSubTab === 'fans' && hasFans) ? 'fans' : 'sensors';
+      if (active !== tempsSubTab && !hasFans) tempsSubTab = 'sensors';
+      const fanCount = typeof fcOutputs === 'function' ? fcOutputs(v).filter(o => fcUsed(v, o)).length : 0;
+      const tabBtn = (id, label, count) => h('button', {
+        class: active === id ? 'on' : '',
+        role: 'tab',
+        'aria-selected': String(active === id),
+        onclick: () => setTempsSubTab(id),
+      }, label, count ? h('span', { class: 'stbadge' }, String(count)) : null);
+      tabBox.replaceChildren(h('div', { class: 'subtabs', role: 'tablist' },
+        hasFans ? tabBtn('fans', 'Ventilateurs', fanCount) : null,
+        tabBtn('sensors', 'Capteurs et disques', 0)));
+    }
+  }
+}
+
 function renderSensors() {
   const body = $('tempsBody');
   if (!body) return;
   const v = sensLast;
+  const adlx = typeof fcAdlxOn === 'function' && fcAdlxOn();
+  const hasSensors = !!(v?.installed && v?.ready);
+  const hasFans = adlx || !!(hasSensors && v?.fan);
+  renderTempsHeader(v);
+  const activeTab = hasFans && tempsSubTab === 'fans' ? 'fans' : 'sensors';
+
   const parts = [];
   if (sensErr) parts.push(h('div', { class: 'card err' }, sensErr));
   if (!NATIVE || !v || !v.installed) {
@@ -171,27 +245,44 @@ function renderSensors() {
     else {
       const hw = [...(v.hw || [])].sort((a, b) => SENS_ORDER.indexOf(a.k) - SENS_ORDER.indexOf(b.k));
       const byId = new Map(hw.map(x => [x.id, x]));
-      const cards = hw.map(x => sensCard(x, x.p ? byId.get(x.p)?.n : '')).filter(Boolean);
+      const hasDiscreteGpu = hw.some(x => /^Gpu/.test(x.k) && !sensIgpu(x));
+      const mainHw = hasDiscreteGpu ? hw.filter(x => !sensIgpu(x)) : hw;
+      const igpuHw = hasDiscreteGpu ? hw.filter(x => sensIgpu(x)) : [];
+      const cards = mainHw.map(x => sensCard(x, x.p ? byId.get(x.p)?.n : '')).filter(Boolean);
+      const igpuCards = igpuHw.map(x => sensCard(x, x.p ? byId.get(x.p)?.n : '')).filter(Boolean);
       const power = sensPowerCard(hw);
       if (power) parts.push(power);
       if (cards.length) parts.push(h('div', { class: 'sgrid' }, cards));
       else parts.push(h('div', { class: 'card' }, 'Aucun capteur lisible sur ce PC. Envoyez un diagnostic (Options) : il dit quelles puces ont été trouvées.'));
+      if (igpuCards.length) parts.push(h('details', { class: 'compact-more' },
+        h('summary', {}, 'Graphique intégré au processeur'),
+        h('div', { class: 'sgrid' }, igpuCards)));
       if (v.info && !v.info.pawnio) parts.push(h('div', { class: 'card warn' }, 'Le pilote PawnIO n’est pas installé : le processeur et la carte mère restent illisibles. ',
         h('button', { disabled: sensBusy, onclick: () => sensAdmin('install') }, 'Réinstaller')));
     }
     const foot = h('div', { class: 'muted small sfoot' }, 'Mesures relues toutes les 2 secondes. ',
       h('button', { class: 'ghost', disabled: sensBusy, onclick: () => sensAdmin('uninstall') }, 'Retirer l’accès aux capteurs'));
-    // Sous les ventilateurs (#fanCtl) ; la version perso range elle-même le pied de page
     if ($('tempsFoot') && typeof fcPerso === 'function' && !fcPerso()) $('tempsFoot').replaceChildren(foot); else parts.push(foot);
   }
   if (!v?.installed && $('tempsFoot')) $('tempsFoot').replaceChildren();
   body.replaceChildren(...parts);
   if (typeof fcRender === 'function') fcRender(v);
+
+  // Affichage filtré par sous-onglet (zéro scroll inutile)
+  const fanCtl = $('fanCtl');
+  if (hasFans && (hasSensors || adlx)) {
+    body.hidden = activeTab === 'fans';
+    if (fanCtl) fanCtl.hidden = activeTab !== 'fans';
+  } else {
+    body.hidden = false;
+    if (fanCtl) fanCtl.hidden = false;
+  }
+
   const sub = $('tempsSub');
   const cpu = v?.hw?.find(x => x.k === 'Cpu');
   const t = cpu && sensMain(cpu);
   const w = (v?.hw || []).filter(x => !sensIgpu(x)).reduce((a, x) => a + (sensPower(x)?.v || 0), 0);
-  if (sub) sub.textContent = t ? 'Processeur ' + fmtT(t.v) + (w ? ' · ' + fmtW(w) : '') : (v?.installed ? 'Activé' : 'Désactivé');
+  if (sub) sub.textContent = t ? 'CPU ' + fmtT(t.v) + (w ? ' · ' + fmtW(w) : '') : (v?.installed ? 'Activé' : 'Capteurs et ventilateurs');
 }
 
 async function sensorsPoll() {
@@ -201,14 +292,22 @@ async function sensorsPoll() {
   // sinon le service des capteurs et son pilote ne s'arrêteraient jamais. Reprise au retour de la fenêtre.
   if (document.hidden) return;
   try {
-    sensLast = await nativeInvoke('sensors_read');
+    const [s] = await Promise.all([
+      nativeInvoke('sensors_read'),
+      typeof gpuFanRefresh === 'function' ? gpuFanRefresh() : Promise.resolve(null),
+    ]);
+    sensLast = s;
     sensErr = '';
   } catch (e) {
     sensErr = String(e?.message || e);
   }
   if (!$('temps').hidden) renderSensors();
   // Relu tant que la page est ouverte : le service s'arrête de lui-même quand plus personne ne lit
-  if (!$('temps').hidden && sensLast?.installed) sensTimer = setTimeout(sensorsPoll, sensLast.ready ? 2000 : 1000);
+  if (!$('temps').hidden && (sensLast?.installed || (typeof fcAdlxOn === 'function' && fcAdlxOn()))) {
+    const fast = (typeof gpuFanLast !== 'undefined' && gpuFanLast?.testingMs > 0)
+      || Object.keys(sensLast?.fan?.test || {}).length > 0;
+    sensTimer = setTimeout(sensorsPoll, fast ? 1000 : (sensLast?.ready ? 2000 : 1000));
+  }
 }
 
 async function sensAdmin(action) {

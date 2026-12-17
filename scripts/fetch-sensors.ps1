@@ -21,26 +21,37 @@ $root = Split-Path $PSScriptRoot -Parent
 $src = Join-Path $root 'sensors\PeriphHubSensors.cs'
 $dest = Join-Path $root 'src-tauri\resources\sensors'
 # Déjà à jour : mêmes paquets et même source
-$want = (($Packages | ForEach-Object { $_[2] }) -join ',') + ',' + (Get-FileHash $src -Algorithm SHA256).Hash
+$pkgWant = ($Packages | ForEach-Object { $_[2] }) -join ','
+$want = $pkgWant + ',' + (Get-FileHash $src -Algorithm SHA256).Hash
 $stamp = Join-Path $dest '.version'
+$pkgStamp = Join-Path $dest '.packages'
 if ((Test-Path (Join-Path $dest 'PeriphHubSensors.exe')) -and (Test-Path $stamp) -and (Get-Content $stamp -Raw).Trim() -eq $want) {
   Write-Host 'Module capteurs déjà présent'
   exit 0
 }
-if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-New-Item -ItemType Directory -Force $dest | Out-Null
-$tmp = Join-Path ([System.IO.Path]::GetTempPath()) 'periphhub-sensors'
-if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
-New-Item -ItemType Directory -Force $tmp | Out-Null
-foreach ($p in $Packages) {
-  $name, $ver, $sha, $lib = $p
-  $pkg = Join-Path $tmp "$name.$ver.zip"
-  Invoke-WebRequest "https://www.nuget.org/api/v2/package/$name/$ver" -OutFile $pkg -UseBasicParsing
-  $h = (Get-FileHash $pkg -Algorithm SHA256).Hash
-  if ($h -ne $sha) { throw "Empreinte inattendue pour $name $ver : $h" }
-  $x = Join-Path $tmp $name
-  Expand-Archive $pkg $x
-  Copy-Item (Join-Path $x "$lib\*.dll") $dest
+$needDlls = -not (Test-Path (Join-Path $dest 'LibreHardwareMonitorLib.dll')) -or
+  ((Test-Path $pkgStamp) -and (Get-Content $pkgStamp -Raw).Trim() -ne $pkgWant) -or
+  ((Get-ChildItem $dest -Filter '*.dll' -ErrorAction SilentlyContinue).Count -lt $Packages.Count)
+if ($needDlls) {
+  if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
+  New-Item -ItemType Directory -Force $dest | Out-Null
+  $tmp = Join-Path ([System.IO.Path]::GetTempPath()) 'periphhub-sensors'
+  if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+  New-Item -ItemType Directory -Force $tmp | Out-Null
+  foreach ($p in $Packages) {
+    $name, $ver, $sha, $lib = $p
+    $pkg = Join-Path $tmp "$name.$ver.zip"
+    Invoke-WebRequest "https://www.nuget.org/api/v2/package/$name/$ver" -OutFile $pkg -UseBasicParsing
+    $h = (Get-FileHash $pkg -Algorithm SHA256).Hash
+    if ($h -ne $sha) { throw "Empreinte inattendue pour $name $ver : $h" }
+    $x = Join-Path $tmp $name
+    Expand-Archive $pkg $x
+    Copy-Item (Join-Path $x "$lib\*.dll") $dest
+  }
+  Remove-Item $tmp -Recurse -Force
+  Set-Content $pkgStamp $pkgWant -Encoding ascii -NoNewline
+} elseif (-not (Test-Path $pkgStamp)) {
+  Set-Content $pkgStamp $pkgWant -Encoding ascii -NoNewline
 }
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 & $csc -nologo -optimize+ -platform:x64 -target:exe "-out:$(Join-Path $dest 'PeriphHubSensors.exe')" `
@@ -49,6 +60,5 @@ if ($LASTEXITCODE) { throw "Compilation du module capteurs impossible ($LASTEXIT
 # Calculs des ventilateurs (courbes, garde-fous), sans matériel
 & (Join-Path $dest 'PeriphHubSensors.exe') --selftest
 if ($LASTEXITCODE) { throw "Essais du module capteurs en échec ($LASTEXITCODE)" }
-Remove-Item $tmp -Recurse -Force
 Set-Content $stamp $want -Encoding ascii -NoNewline
 Write-Host "Module capteurs prêt : $((Get-ChildItem $dest -Filter *.dll).Count) bibliothèques + PeriphHubSensors.exe"

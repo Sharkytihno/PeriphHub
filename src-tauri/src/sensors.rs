@@ -181,9 +181,16 @@ pub fn read() -> Result<Value, String> {
 /// Une commande au service (ventilateurs) : une ligne JSON, une ligne JSON en réponse. Même garde que la
 /// lecture : le canal doit appartenir au processus du service.
 pub fn command(cmd: &Value) -> Result<Value, String> {
-    use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, ReadFile, WriteFile, OPEN_EXISTING};
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, ReadFile, WriteFile, FILE_READ_ATTRIBUTES, FILE_READ_DATA,
+        FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, OPEN_EXISTING, SYNCHRONIZE,
+    };
     use windows_sys::Win32::System::Pipes::{GetNamedPipeServerProcessId, WaitNamedPipeW};
+    // Ne pas utiliser GENERIC_WRITE : sur un canal nommé Windows, GENERIC_WRITE inclut
+    // FILE_CREATE_PIPE_INSTANCE (0x04), volontairement refusé par le service.
+    const PIPE_CLIENT_RW: u32 =
+        FILE_READ_DATA | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | SYNCHRONIZE;
     let line = serde_json::to_string(cmd).map_err(|e| e.to_string())? + "\n";
     if line.len() > 60000 {
         return Err("commande trop longue".into());
@@ -195,15 +202,23 @@ pub fn command(cmd: &Value) -> Result<Value, String> {
     }
     let name = wide(CMD_PIPE);
     let mut h = INVALID_HANDLE_VALUE;
+    let mut last_err = None;
     for _ in 0..10 {
-        h = unsafe { CreateFileW(name.as_ptr(), GENERIC_READ | GENERIC_WRITE, 0, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
+        h = unsafe { CreateFileW(name.as_ptr(), PIPE_CLIENT_RW, 0, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut()) };
         if h != INVALID_HANDLE_VALUE {
+            break;
+        }
+        last_err = std::io::Error::last_os_error().raw_os_error();
+        if last_err == Some(5) {
             break;
         }
         unsafe { WaitNamedPipeW(name.as_ptr(), 500) };
     }
     if h == INVALID_HANDLE_VALUE {
-        return Err("le service des capteurs ne prend pas encore de commandes : mettez-le à jour (page Températures)".into());
+        return Err(match last_err {
+            Some(5) => "accès au canal des commandes refusé : mettez à jour le service des capteurs".into(),
+            _ => "le service des capteurs ne prend pas encore de commandes : mettez-le à jour (page Températures)".into(),
+        });
     }
     let pid = service_pid();
     let mut server = 0u32;

@@ -736,7 +736,7 @@ main > section { animation: pagein .26s var(--ease); }
 .sfoot { margin-top: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 /* ---------- Ventilateurs (1.5, js/fancontrol.js) ---------- */
-#fanCtl:not(:empty) { margin-top: 22px; }
+#fanCtl:not(:empty) { margin-top: 0; }
 .fchead { margin-bottom: 12px; }
 .fccard.idle { opacity: .6; }
 .fccard .unit { font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -757,12 +757,51 @@ svg.fccurve .pt:active { cursor: grabbing; }
 svg.fccurve .now { stroke: var(--info); stroke-dasharray: 4 3; stroke-width: 1.5; }
 .fctip { min-height: 1.3em; }
 .fanpre { align-self: flex-start; }
+.fcbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
+.fcbar-l { display: flex; flex-direction: column; gap: 2px; }
+.fcfoot { justify-content: space-between; margin-top: auto; padding-top: 4px; }
 details.fanidle { margin-top: 12px; }
 details.fanidle > summary { cursor: pointer; padding: 6px 0; }
 #tempsFoot .sfoot { margin-top: 18px; }
-/* Accueil : diagnostic du PC en un clic */
-.homediag { display: flex; align-items: center; justify-content: space-between; gap: 14px 20px; flex-wrap: wrap; }
-.homediag > div:first-child { display: grid; gap: 4px; max-width: 70ch; }
+/* Accueil : diagnostic du PC discret sur une ligne */
+.homediag { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding: 12px 16px; margin-top: 14px; background: var(--card2); box-shadow: none; }
+.homediag > div:first-child { display: flex; flex-direction: column; gap: 2px; max-width: 60ch; }
+
+/* ---------- Ergonomie & hiérarchie unifiée (2.4) ---------- */
+.subtabs { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 4px; margin-bottom: 16px; background: var(--inset); border: 1px solid var(--line); border-radius: 13px; max-width: 100%; }
+.subtabs:empty { display: none; }
+.subtabs button { background: transparent; color: var(--muted); border: 1px solid transparent; border-radius: 9px; padding: 6px 14px; font-weight: 600; font-size: 13.5px; display: inline-flex; align-items: center; gap: 7px; }
+.subtabs button:hover { color: var(--fg); background: var(--hover); }
+.subtabs button.on { background: var(--card); color: var(--fg); border-color: var(--line2); box-shadow: var(--sh1); }
+.subtabs .stbadge { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 10px; background: var(--accentbg); color: var(--accentfg); }
+.subtabs button.on .stbadge { background: var(--btn); color: #fff; }
+
+.kpistrip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.kpistrip:empty { display: none; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; display: flex; flex-direction: column; gap: 3px; box-shadow: var(--sh1); }
+.kpi .klbl { font-size: 11.5px; color: var(--muted); font-weight: 550; }
+.kpi .kval { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.kpi .kval.ok { color: var(--ok); }
+.kpi .kval.warm { color: var(--warn); }
+.kpi .kval.hot { color: var(--err); }
+.kpi .ksub { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.quickgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.qcard { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; box-shadow: var(--sh1); }
+.qcard.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+.qcard-l { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.qcard-l .row-inline { gap: 8px; }
+
+.pcard.light { padding: 12px 16px; }
+.pcard.light .pcico { width: 34px; height: 34px; border-radius: 10px; }
+.pcard.light .pctitle { font-size: 14.5px; }
+
+details.compact-more { margin-top: 12px; }
+details.compact-more > summary { cursor: pointer; padding: 8px 12px; border-radius: 11px; background: var(--card2); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: space-between; }
+details.compact-more > summary:hover { color: var(--fg); border-color: var(--line2); }
+details.compact-more[open] > summary { margin-bottom: 10px; }
+.tune-ok-box { margin-bottom: 14px; }
+.tune-ok-box .tune-list { margin-bottom: 0; }
 
 /* ---------- Accessibilité et confort (1.3) ---------- */
 .toggle { position: relative; }

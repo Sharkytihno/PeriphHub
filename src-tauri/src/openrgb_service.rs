@@ -257,6 +257,7 @@ pub(crate) fn elevate_with(flag: &str, action: &str) -> Result<Option<u32>, Stri
     if !matches!(action, "install" | "uninstall") {
         return Err("action inconnue".into());
     }
+    crate::update::deny_store_elevation()?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (verb, file, params) = (wide("runas"), wide(&exe.to_string_lossy()), wide(&format!("{flag} {action}")));
     unsafe {

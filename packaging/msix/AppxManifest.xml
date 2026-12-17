@@ -7,17 +7,22 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
-  IgnorableNamespaces="uap rescap desktop desktop6">
+  xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+  IgnorableNamespaces="uap rescap desktop virtualization">
   <Identity Name="{IDENTITY_NAME}" Publisher="{PUBLISHER}" Version="{VERSION}" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>PeriphHub</DisplayName>
     <PublisherDisplayName>{PUBLISHER_NAME}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <!-- L'Allègement modifie le démarrage automatique des logiciels constructeurs (registre, dossiers) :
-         sans ceci, Windows redirigerait ces écritures vers une copie privée au paquet, sans effet réel -->
-    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
-    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <!-- Virtualisation flexible : une seule clé HKCU sort de la virtualisation, celle des interrupteurs
+         « Démarrage » du Gestionnaire des tâches. L'Allègement y écrit (version Store : HKCU uniquement) ;
+         sans cette exclusion, l'écriture irait dans une copie privée au paquet, sans effet réel.
+         Aucun dossier n'est exclu : PeriphHub ne déplace ni ne modifie aucun fichier du dossier Démarrage. -->
+    <virtualization:RegistryWriteVirtualization>
+      <virtualization:ExcludedKeys>
+        <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved</virtualization:ExcludedKey>
+      </virtualization:ExcludedKeys>
+    </virtualization:RegistryWriteVirtualization>
     <Description>Tous vos périphériques gaming dans une seule appli légère et libre, sans les logiciels constructeurs.</Description>
   </Properties>
   <Dependencies>
@@ -44,8 +49,8 @@
   </Applications>
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <!-- L'Allègement relance PeriphHub en administrateur (UAC), seulement sur demande de l'utilisateur -->
-    <rescap:Capability Name="allowElevation" />
+    <!-- Requise par l'exclusion de virtualisation ci-dessus. Pas d'allowElevation : la version Store
+         ne demande jamais les droits administrateur (services, tâches, réglages machine : version GitHub). -->
     <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
 </Package>

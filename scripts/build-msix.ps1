@@ -27,11 +27,10 @@ New-Item -ItemType Directory -Force (Join-Path $stage 'Assets'), (Join-Path $sta
 Copy-Item (Join-Path $release 'periphhub.exe') $stage
 Copy-Item (Join-Path $root 'src-tauri/resources/headsetcontrol.exe') (Join-Path $stage 'resources')
 Copy-Item (Join-Path $root 'src-tauri/resources/openrgb') (Join-Path $stage 'resources') -Recurse
-Copy-Item (Join-Path $root 'src-tauri/resources/PawnIO_setup.exe') (Join-Path $stage 'resources')
+# Pas de PawnIO_setup.exe ni de resources/tune : la version Store ne s'élève jamais en administrateur,
+# ces outils n'y serviraient pas (pilote noyau, réglages CPU/GPU : version GitHub uniquement).
 New-Item -ItemType Directory -Force (Join-Path $stage 'resources/sensors') | Out-Null
 Copy-Item (Join-Path $root 'src-tauri/resources/sensors/*') (Join-Path $stage 'resources/sensors') -Include *.dll,*.exe
-New-Item -ItemType Directory -Force (Join-Path $stage 'resources/tune') | Out-Null
-Copy-Item (Join-Path $root 'src-tauri/resources/tune/*') (Join-Path $stage 'resources/tune') -Include *.exe
 
 # Logos demandés par Windows, tirés de l'icône de l'appli
 $src = [System.Drawing.Image]::FromFile((Join-Path $root 'src-tauri/icons/icon.png'))

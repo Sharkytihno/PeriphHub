@@ -258,8 +258,9 @@ function slimExplain() {
     step('heavy', 'Le problème', 'Les logiciels des marques (Razer, Logitech, Corsair…) restent ouverts en permanence et prennent de la mémoire.'),
     step('pause', 'Ce que fait PeriphHub', 'Il les ferme et les empêche de se relancer avec Windows. Vos réglages restent enregistrés dans vos appareils.'),
     step('undo', 'Sans risque', 'Rien n’est supprimé ni désinstallé. Un clic sur « Annuler l’allègement » remet tout comme avant.'));
-  // Déjà utilisé : l'explication se replie
-  return journal.length ? h('details', { class: 'more' }, h('summary', {}, 'Comment ça marche ?'), steps) : steps;
+  // Déjà utilisé ou PC déjà léger : l'explication se replie pour éviter le bruit visuel
+  const clean = report && !report.vendors.some(v => v.bytes > 0);
+  return journal.length || clean ? h('details', { class: 'more compact-more' }, h('summary', {}, 'Comment fonctionne l’allègement ?'), steps) : steps;
 }
 
 function ramHero() {
@@ -509,16 +510,15 @@ function refreshHome() {
   if (diagnostics.hidden) return;
   if (!diagnostics.firstChild) diagnostics.append(h('section', { class: 'card homediag' },
       h('div', {},
-        h('strong', {}, 'Un souci, une idée ? Envoyez le diagnostic du PC'),
-        h('div', { class: 'muted small' }, 'En un clic, sans rien écrire : appareils, capteurs, ventilateurs et réglages de Windows partent au développeur, '
-          + 'qui s’en sert pour corriger ou ajouter ce qui manque. Ni numéro de série, ni nom d’utilisateur, ni fichier.')),
+        h('strong', {}, 'Un souci ou un appareil manquant ?'),
+        h('div', { class: 'muted small' }, 'Diagnostic anonymisé en 1 clic (appareils, capteurs, ventilateurs — aucune donnée personnelle).')),
       h('div', { class: 'row-inline' },
-        h('button', { 'data-diag-pc': true, onclick: sendPcDiag }, 'Envoyer le diagnostic du PC'),
-        h('button', { class: 'ghost', 'data-diag-issue': true, title: 'Choisir un appareil et dire ce qui ne marche pas', onclick: () => diagDialog() }, 'Signaler un problème…'),
-        h('button', { class: 'ghost', onclick: () => copyDiag() }, 'Copier'))));
+        h('button', { class: 'mini', 'data-diag-pc': true, onclick: sendPcDiag }, 'Envoyer le diagnostic'),
+        h('button', { class: 'mini ghost', 'data-diag-issue': true, title: 'Choisir un appareil et dire ce qui ne marche pas', onclick: () => diagDialog() }, 'Signaler…'),
+        h('button', { class: 'mini ghost', onclick: () => copyDiag() }, 'Copier'))));
   const send = diagnostics.querySelector('[data-diag-pc]');
   send.disabled = diagBusy;
-  const label = tx(diagBusy ? 'Envoi…' : 'Envoyer le diagnostic du PC');
+  const label = tx(diagBusy ? 'Envoi…' : 'Envoyer le diagnostic');
   if (send.textContent !== label) send.textContent = label;
   diagnostics.querySelector('[data-diag-issue]').disabled = diagBusy;
 }
@@ -1241,13 +1241,13 @@ async function slimWizard(v) {
     m.close();
     return toast('Préparation impossible : ' + e, 'err');
   }
-  const picked = new Set(plan.items.map(i => i.id));
+  const picked = new Set(plan.items.filter(i => !i.blocked).map(i => i.id));
   let close = plan.running > 0;
   const devs = brandDevices(v);
   const step = (n, title, ...body) => h('section', { class: 'wstep' }, h('div', { class: 'wnum' }, String(n)),
     h('div', { class: 'wbody' }, h('h4', {}, title), ...body));
-  const check = (on, label, hint, onChange) => h('label', { class: 'wcheck' },
-    h('input', { type: 'checkbox', checked: on, onchange: e => onChange(e.target.checked) }),
+  const check = (on, label, hint, onChange, disabled = false) => h('label', { class: 'wcheck' },
+    h('input', { type: 'checkbox', checked: on, disabled, onchange: e => onChange(e.target.checked) }),
     h('span', {}, label, hint ? h('small', {}, hint) : null));
 
   const go = async () => {
@@ -1256,7 +1256,7 @@ async function slimWizard(v) {
     const bar = h('i', { style: 'width:4%' });
     const prog = h('div', { class: 'prog' }, bar);
     const phase = h('div', { class: 'wphase' }, phases[0]);
-    const admin = plan.items.some(i => i.admin && picked.has(i.id)) || close;
+    const admin = !plan.store && (plan.items.some(i => i.admin && picked.has(i.id)) || close);
     m.box.replaceChildren(h('div', { class: 'wbusy' }, h('div', {}, 'Allègement de ' + plan.name), prog, phase,
       admin ? h('div', { class: 'muted small' }, 'Si Windows demande une validation, cliquez sur « Oui ».') : null));
     let k = 0;
@@ -1301,7 +1301,7 @@ async function slimWizard(v) {
   };
 
   const draw = () => {
-    const admin = plan.items.some(i => i.admin && picked.has(i.id)) || close;
+    const admin = !plan.store && (plan.items.some(i => i.admin && picked.has(i.id)) || close);
     const n = picked.size + (close ? 1 : 0);
     const wasOpen = m.box.querySelector('details.more')?.open;
     m.box.replaceChildren(
@@ -1322,8 +1322,9 @@ async function slimWizard(v) {
         plan.items.length || plan.running ? h('details', { class: 'more', open: !!wasOpen },
           h('summary', {}, 'Voir le détail', h('span', { class: 'muted small' }, plural(n, 'changement choisi', 'changements choisis'))),
           h('div', { class: 'stack tight' },
-            plan.items.map(i => check(picked.has(i.id), ITEM_LABEL[i.kind]?.(i.name) || i.name, i.admin ? 'validation Windows' : '',
-              on => { if (on) picked.add(i.id); else picked.delete(i.id); draw(); })),
+            plan.items.map(i => check(picked.has(i.id), ITEM_LABEL[i.kind]?.(i.name) || i.name,
+              i.blocked ? 'version GitHub uniquement' : i.admin ? 'validation Windows' : '',
+              on => { if (on) picked.add(i.id); else picked.delete(i.id); draw(); }, i.blocked)),
             plan.running ? check(close, `Fermer ${plan.name} maintenant`, `${plural(plan.running, 'processus', 'processus')} · ${mo(plan.bytes)}`,
               on => { close = on; draw(); }) : null)) : null,
         h('p', { class: 'muted small' }, 'Rien n’est supprimé ni désinstallé. « Annuler l’allègement » remet tout comme avant.')),
@@ -1438,67 +1439,92 @@ $('copyReport').onclick = async () => {
 };
 $('rescan').onclick = rescan;
 
-// ---------- Options ----------
+// ---------- Options (3 onglets nets : Général, Barre des tâches & Alertes, Avancé & À propos) ----------
+
+let optTab = 'general';
+function setOptTab(t) {
+  optTab = t;
+  renderOptions();
+}
 
 function renderOptions() {
-  $('optBody').replaceChildren(
-    field('Apparence',
-      segmented([{ v: 'system', label: 'Comme Windows' }, { v: 'light', label: 'Clair' }, { v: 'dark', label: 'Sombre' }], themeChoice(),
-        v => { setTheme(v); renderOptions(); })),
-    field('Langue',
-      segmented(Object.entries(LANGS).map(([v, label]) => ({ v, label })), LANG, v => { if (v !== LANG) { keepScan(); setLang(v); } })),
-    NATIVE ? field('Mises à jour', ...(upd?.store
-      ? [h('div', { class: 'muted small' }, 'Assurées par le Microsoft Store.')]
-      : [segmented([{ v: 'on', label: 'Automatiques' }, { v: 'off', label: 'Désactivées' }], autoUpdate() ? 'on' : 'off', v => {
-          try { localStorage.setItem('autoUpdate', v); } catch {}
-          if (v === 'off') { upd = null; try { localStorage.removeItem('updKnown'); } catch {} updBar(); bgSync(); }
-          else checkUpdate();
+  const tabs = [
+    { id: 'general', label: 'Général' },
+    ...(NATIVE ? [{ id: 'tray', label: 'Barre des tâches & Alertes' }] : []),
+    { id: 'advanced', label: 'Avancé & À propos' },
+  ];
+  if (!tabs.some(t => t.id === optTab)) optTab = 'general';
+  const tabBox = $('optTabs');
+  if (tabBox) {
+    tabBox.replaceChildren(h('div', { class: 'subtabs', role: 'tablist' }, ...tabs.map(t => h('button', {
+      class: optTab === t.id ? 'on' : '',
+      role: 'tab',
+      'aria-selected': String(optTab === t.id),
+      onclick: () => setOptTab(t.id),
+    }, t.label))));
+  }
+
+  let fields = [];
+  if (optTab === 'general') {
+    fields = [
+      field('Apparence',
+        segmented([{ v: 'system', label: 'Comme Windows' }, { v: 'light', label: 'Clair' }, { v: 'dark', label: 'Sombre' }], themeChoice(),
+          v => { setTheme(v); renderOptions(); })),
+      field('Langue',
+        segmented(Object.entries(LANGS).map(([v, label]) => ({ v, label })), LANG, v => { if (v !== LANG) { keepScan(); setLang(v); } })),
+      NATIVE ? bgField() : null,
+      NATIVE ? field('Mises à jour', ...(upd?.store
+        ? [h('div', { class: 'muted small' }, 'Assurées par le Microsoft Store.')]
+        : [segmented([{ v: 'on', label: 'Automatiques' }, { v: 'off', label: 'Désactivées' }], autoUpdate() ? 'on' : 'off', v => {
+            try { localStorage.setItem('autoUpdate', v); } catch {}
+            if (v === 'off') { upd = null; try { localStorage.removeItem('updKnown'); } catch {} updBar(); bgSync(); }
+            else checkUpdate();
+            renderOptions();
+            refreshHome();
+          }),
+          h('div', { class: 'row-inline' },
+            h('button', { class: 'ghost', 'data-busy': 'updcheck', onclick: () => checkUpdate(true) }, 'Vérifier maintenant')),
+          h('div', { class: 'muted small' }, 'Vérification sur GitHub, installation signée en un clic, aucune donnée envoyée.')])) : null,
+    ];
+  } else if (optTab === 'tray') {
+    fields = [
+      NATIVE ? taskbarField() : null,
+      NATIVE ? batAlertField() : null,
+    ];
+  } else {
+    fields = [
+      NATIVE ? field('Son',
+        segmented([{ v: 'off', label: 'Périphériques seulement' }, { v: 'on', label: 'Tout afficher' }], audioAll() ? 'on' : 'off', v => {
+          try { localStorage.setItem('audioAll', v); } catch {}
           renderOptions();
-          refreshHome();
+          audioPoll();
         }),
+        h('div', { class: 'muted small' }, 'Par défaut : casques, micros, DAC et enceintes USB/Bluetooth. « Tout afficher » ajoute HDMI et sorties carte mère.')) : null,
+      NATIVE && typeof orgbAdminRow === 'function' ? orgbAdminRow() : null,
+      NATIVE ? field('Diagnostics',
+        segmented([{ v: 'on', label: 'Envoi automatique' }, { v: 'off', label: 'Jamais' }], diagAuto() === 'on' ? 'on' : 'off', v => {
+          try { localStorage.setItem('diagAuto', v); } catch {}
+          renderOptions();
+          if (v === 'on') diagMaybeAuto();
+        }),
+        h('div', { class: 'muted small' }, 'En cas d’appareil non connecté ou d’erreur interne : envoie un diagnostic anonymisé (sans nom ni numéro de série).'),
         h('div', { class: 'row-inline' },
-          h('button', { class: 'ghost', 'data-busy': 'updcheck', onclick: () => checkUpdate(true) }, 'Vérifier maintenant')),
-        h('div', { class: 'muted small' }, 'PeriphHub regarde sur GitHub si une nouvelle version existe et la propose en un clic. '
-          + 'Rien sur votre ordinateur ni vos appareils n’est envoyé ; les mises à jour sont signées et vérifiées avant installation.')])) : null,
-    NATIVE ? bgField() : null,
-    NATIVE ? taskbarField() : null,
-    NATIVE ? batAlertField() : null,
-    NATIVE ? field('Son',
-      segmented([{ v: 'off', label: 'Périphériques seulement' }, { v: 'on', label: 'Tout afficher' }], audioAll() ? 'on' : 'off', v => {
-        try { localStorage.setItem('audioAll', v); } catch {}
-        renderOptions();
-        audioPoll();
-      }),
-      h('div', { class: 'muted small' }, 'Par défaut, seuls les casques, micros, DAC et enceintes USB ou Bluetooth ont un onglet. '
-        + '« Tout afficher » ajoute le son de la carte mère, des écrans (HDMI) et les pilotes audio virtuels.')) : null,
-    NATIVE && typeof orgbAdminRow === 'function' ? orgbAdminRow() : null,
-    NATIVE ? field('Diagnostics',
-      segmented([{ v: 'on', label: 'Envoi automatique' }, { v: 'off', label: 'Jamais' }], diagAuto() === 'on' ? 'on' : 'off', v => {
-        try { localStorage.setItem('diagAuto', v); } catch {}
-        renderOptions();
-        if (v === 'on') diagMaybeAuto();
-      }),
-      h('div', { class: 'muted small' }, 'Quand un appareil détecté ne se connecte pas, ou si PeriphHub rencontre une erreur interne, il peut envoyer tout seul son diagnostic au développeur pour qu’il corrige : '
-        + 'version de Windows, liste des appareils USB et essais des pilotes, sans numéro de série, nom d’utilisateur ni fichier. Une seule fois par problème. '
-        + 'Il arrive dans un dépôt GitHub privé.'),
-      h('div', { class: 'row-inline' },
-        h('button', { disabled: diagBusy, onclick: sendPcDiag }, 'Envoyer le diagnostic du PC'),
-        h('button', { class: 'ghost', onclick: () => diagDialog() }, 'Avec un message ou un appareil…'))) : null,
-    NATIVE && typeof confirmSetAuto === 'function' ? field('Confirmations',
-      segmented([{ v: 'on', label: 'Prévenir le développeur' }, { v: 'off', label: 'Jamais' }], confirmAuto() === 'on' ? 'on' : 'off', v => {
-        confirmSetAuto(v);
-        renderOptions();
-      }),
-      h('div', { class: 'muted small' }, 'Quand un réglage marche (ou échoue) sur un appareil, PeriphHub peut le dire au développeur : le modèle passe alors de « expérimental » à « confirmé » pour tout le monde. '
-        + 'Seuls partent le modèle (identifiant USB et nom), le pilote et le nom des réglages essayés ; ni valeur choisie, ni numéro de série, ni information personnelle.')) : null,
-    field('Sauvegardes',
-      h('div', { class: 'muted small' }, 'Avant la première modification d’un appareil, PeriphHub garde une copie de ses réglages d’origine : ' +
-        'chaque page propose « Remettre d’origine ». Les réglages vivent dans la mémoire des appareils, pas dans PeriphHub.')),
-    field('À propos',
-      h('div', {}, h('strong', {}, 'PeriphHub ' + (report?.version || '')), h('span', { class: 'muted' }, ' · logiciel libre, licence GPL-3.0')),
-      h('div', { class: 'muted small' }, 'Code source, appareils pris en charge et signalements : github.com/Sharkytihno/PeriphHub'),
-      h('div', { class: 'muted small' }, 'Protocoles réimplémentés à partir de projets libres (OpenRazer, OpenRGB, VIA…) et de l’observation des appareils. ' +
-        'PeriphHub n’écrit jamais de firmware.')));
+          h('button', { disabled: diagBusy, onclick: sendPcDiag }, 'Envoyer le diagnostic du PC'),
+          h('button', { class: 'ghost', onclick: () => diagDialog() }, 'Avec un message ou un appareil…'))) : null,
+      NATIVE && typeof confirmSetAuto === 'function' ? field('Confirmations',
+        segmented([{ v: 'on', label: 'Prévenir le développeur' }, { v: 'off', label: 'Jamais' }], confirmAuto() === 'on' ? 'on' : 'off', v => {
+          confirmSetAuto(v);
+          renderOptions();
+        }),
+        h('div', { class: 'muted small' }, 'Signale anonymement quel modèle fonctionne pour le passer de « expérimental » à « confirmé ».')) : null,
+      field('Sauvegardes',
+        h('div', { class: 'muted small' }, 'Copie automatique avant la première modification d’un appareil (« Remettre d’origine » sur chaque page).')),
+      field('À propos',
+        h('div', {}, h('strong', {}, 'PeriphHub ' + (report?.version || '')), h('span', { class: 'muted' }, ' · logiciel libre, licence GPL-3.0')),
+        h('div', { class: 'muted small' }, 'github.com/Sharkytihno/PeriphHub · PeriphHub n’écrit jamais de firmware.')),
+    ];
+  }
+  $('optBody').replaceChildren(...fields.filter(Boolean));
 }
 
 // ---------- Envoi du diagnostic (sans compte) ----------

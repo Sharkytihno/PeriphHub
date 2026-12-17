@@ -9,6 +9,7 @@ mod devices;
 mod feedback;
 mod generic_hid;
 mod galaxybuds;
+mod gpu_fans;
 mod headset;
 mod hid;
 mod input;
@@ -187,10 +188,35 @@ async fn sensors_info() -> Result<Value, String> {
     blocking(|| Ok(sensors::info())).await
 }
 
-/// Ventilateurs : une commande au service des capteurs (« fan », « asus_mode », « reset »), revérifiée par lui
+/// Ventilateurs : une commande au service des capteurs (« fan », « test », « asus_mode », « reset »), revérifiée par lui
 #[tauri::command]
 async fn sensors_fan(cmd: Value) -> Result<Value, String> {
     blocking(move || sensors::command(&cmd)).await
+}
+
+/// Ventilateurs GPU AMD natifs via ADLX 1.5 (RDNA 2/3/4, dont RX 9070 XT)
+#[tauri::command]
+async fn gpu_fans_state(state: State<'_, gpu_fans::GpuFans>) -> Result<Value, String> {
+    let gf = state.inner().clone();
+    blocking(move || Ok(gf.state())).await
+}
+
+#[tauri::command]
+async fn gpu_fans_set(state: State<'_, gpu_fans::GpuFans>, cfg: gpu_fans::GpuFanCfg) -> Result<Value, String> {
+    let gf = state.inner().clone();
+    blocking(move || gf.set(cfg)).await
+}
+
+#[tauri::command]
+async fn gpu_fans_test(state: State<'_, gpu_fans::GpuFans>, pct: Option<i32>, sec: Option<u64>) -> Result<Value, String> {
+    let gf = state.inner().clone();
+    blocking(move || gf.test_pulse(pct.unwrap_or(75), sec.unwrap_or(4))).await
+}
+
+#[tauri::command]
+async fn gpu_fans_reset(state: State<'_, gpu_fans::GpuFans>) -> Result<Value, String> {
+    let gf = state.inner().clone();
+    blocking(move || gf.reset()).await
 }
 
 /// Installe (« install ») ou retire (« uninstall ») le service des capteurs : une validation Windows.
@@ -615,6 +641,17 @@ fn main() {
         );
         return;
     }
+    // `--gpu-fans-test` : lecture seule des ventilateurs GPU AMD via ADLX (JSON)
+    if args.iter().any(|a| a == "--gpu-fans-test") {
+        unsafe { windows_sys::Win32::System::Console::AttachConsole(u32::MAX) };
+        let r = gpu_fans::read_cli();
+        let pretty = serde_json::to_string_pretty(&r).unwrap_or_default();
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::fs::write(exe.with_file_name("gpu-fans-test.json"), &pretty);
+        }
+        println!("{pretty}");
+        return;
+    }
     // Erreurs internes notées dans %LOCALAPPDATA%\PeriphHub\erreurs.log (jointes au diagnostic)
     system::install_crash_log();
     std::thread::spawn(update::cleanup_old);
@@ -625,15 +662,25 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(hid::Hid::default())
         .manage(ThxWorker::new())
+        .manage(gpu_fans::GpuFans::default())
         .manage(tune::BenchManager::default())
         .manage(tune::DisplayRevertGuard::default())
         .setup(move |app| {
+            use tauri::Manager;
             let h = app.handle();
             if let Err(e) = background::tray(h) {
                 eprintln!("[PeriphHub] zone de notification indisponible : {e}");
             }
             for e in notify::start(h) {
                 eprintln!("[PeriphHub] {e}");
+            }
+            {
+                let gf = h.state::<gpu_fans::GpuFans>().inner().clone();
+                let cfg_dir = h.path().app_config_dir().ok();
+                std::thread::spawn(move || {
+                    gf.init(cfg_dir.as_deref());
+                    gf.start_supervisor();
+                });
             }
             background::refresh_run_path();
             // La fenêtre est créée cachée (tauri.conf.json) : affichée sauf au démarrage de Windows
@@ -679,6 +726,10 @@ fn main() {
             sensors_info,
             sensors_fan,
             sensors_admin,
+            gpu_fans_state,
+            gpu_fans_set,
+            gpu_fans_test,
+            gpu_fans_reset,
             tune_info,
             tune_diag,
             tune_service_admin,
@@ -733,9 +784,13 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("PeriphHub n'a pas pu démarrer")
-        .run(|_, e| {
+        .run(|app, e| {
             // OpenRGB lancé par PeriphHub : arrêté avec lui (le job Windows le ferait aussi, plus tard)
             if let tauri::RunEvent::Exit = e {
+                use tauri::Manager;
+                if let Some(gf) = app.try_state::<gpu_fans::GpuFans>() {
+                    gf.on_exit();
+                }
                 openrgb::stop();
             }
         });
