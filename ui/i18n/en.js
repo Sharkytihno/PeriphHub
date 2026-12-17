@@ -1353,6 +1353,21 @@ const I18N_EN_T = {
   'github.com/Sharkytihno/PeriphHub · PeriphHub n’écrit jamais de firmware.': 'github.com/Sharkytihno/PeriphHub · PeriphHub never flashes firmware.',
   'Réglages actifs, persistants après redémarrage et réappliqués automatiquement en sortie de veille. ': 'Active settings, persisted across reboots and re-applied automatically after sleep. ',
   'La carte mère et la carte graphique gardent la main tant que vous ne changez rien. ': 'Motherboard and graphics card stay in control until you change something. ',
+  'Sans désinstaller · réversible en 1 clic': 'Without uninstalling · 1-click reversible',
+  'Ferme le superflu': 'Closes background bloat',
+  'Coupe les logiciels de marque qui tournent en fond et consomment de la RAM.': 'Stops vendor software running in the background and using RAM.',
+  'Garde vos réglages': 'Keeps your settings',
+  'Les réglages enregistrés dans vos appareils continuent de fonctionner normalement.': 'Settings saved inside your devices keep working normally.',
+  '100 % réversible': '100% reversible',
+  'Rien n’est désinstallé : « Annuler » ou « Ouvrir » remet tout en un clic.': 'Nothing is uninstalled: “Undo” or “Open” brings it back in one click.',
+  'Logiciels de marque en fond': 'Background vendor software',
+  'Votre PC est léger : aucun logiciel constructeur ne tourne en fond.': 'Your PC is light: no vendor software is running in the background.',
+  'Mémoire privée en cours d’utilisation.': 'Private memory currently in use.',
+  'Ferme en fond sans désinstaller ; vos réglages embarqués restent actifs.': 'Closes in the background without uninstalling; onboard settings stay active.',
+  'Logiciels détectés (déjà propres)': 'Detected software (already clean)',
+  'Inactif · rien à faire.': 'Inactive · nothing to do.',
+  'Allégé': 'Slimmed',
+  'Ouvrir': 'Open',
 };
 
 // Plurals and sentences assembled from pieces
@@ -1414,4 +1429,7 @@ const I18N_EN_RE = [
   [/^Min\. (matériel|sécurité) (\d+) %$/, (m, k, p) => `${k === 'matériel' ? 'Hardware' : 'Safety'} min ${p}%`],
   [/^Applique d’un coup aux (\d+) ventilateurs actifs \(CPU, boîtier, GPU\)$/, (m, n) => `Applies at once to all ${n} active fans (CPU, case, GPU)`],
   [/^100 % automatiquement au-delà de (\d+) °C \(CPU\) ou (\d+) °C \(GPU\)$/, (m, a, b) => `100 % automatically above ${a} °C (CPU) or ${b} °C (GPU)`],
+  [/^Tout alléger \((\d+)\)$/, (m, n) => `Slim all (${n})`],
+  [/^À alléger \((\d+)\)$/, (m, n) => `To slim (${n})`],
+  [/^(\d+) logiciels? déjà allégés? ou inactifs?$/, (m, n) => `${n} app${n > 1 ? 's' : ''} already slimmed or inactive`],
 ];

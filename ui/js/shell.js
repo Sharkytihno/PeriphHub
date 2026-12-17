@@ -251,16 +251,17 @@ function pcCard() {
     h('button', { class: 'lg', onclick: () => showTab('slim') }, 'Alléger mon PC'));
 }
 
-// Allègement expliqué en trois cases, pour qui ne connaît pas le mot
-function slimExplain() {
+// Allègement expliqué simplement (3 étapes courtes, réversible en 1 clic)
+function slimExplain(openByDefault = false) {
   const step = (icon, title, text) => h('div', { class: 'xstep' }, h('div', { class: 'xico' }, pict(icon)), h('strong', {}, title), h('p', {}, text));
   const steps = h('div', { class: 'explain' },
-    step('heavy', 'Le problème', 'Les logiciels des marques (Razer, Logitech, Corsair…) restent ouverts en permanence et prennent de la mémoire.'),
-    step('pause', 'Ce que fait PeriphHub', 'Il les ferme et les empêche de se relancer avec Windows. Vos réglages restent enregistrés dans vos appareils.'),
-    step('undo', 'Sans risque', 'Rien n’est supprimé ni désinstallé. Un clic sur « Annuler l’allègement » remet tout comme avant.'));
-  // Déjà utilisé ou PC déjà léger : l'explication se replie pour éviter le bruit visuel
-  const clean = report && !report.vendors.some(v => v.bytes > 0);
-  return journal.length || clean ? h('details', { class: 'more compact-more' }, h('summary', {}, 'Comment fonctionne l’allègement ?'), steps) : steps;
+    step('heavy', 'Ferme le superflu', 'Coupe les logiciels de marque qui tournent en fond et consomment de la RAM.'),
+    step('pause', 'Garde vos réglages', 'Les réglages enregistrés dans vos appareils continuent de fonctionner normalement.'),
+    step('undo', '100 % réversible', 'Rien n’est désinstallé : « Annuler » ou « Ouvrir » remet tout en un clic.'));
+  return h('details', { class: 'compact-more slimhelp', open: openByDefault },
+    h('summary', {}, h('span', {}, 'Comment fonctionne l’allègement ?'),
+      h('span', { class: 'muted small', style: 'font-weight:400' }, 'Sans désinstaller · réversible en 1 clic')),
+    steps);
 }
 
 function ramHero() {
@@ -269,23 +270,25 @@ function ramHero() {
     h('div', { class: 'pctext' }, h('div', { class: 'pctitle' }, NATIVE ? 'Analyse de votre PC…' : 'L’analyse ne fonctionne que dans l’appli PeriphHub.'),
       NATIVE ? h('div', { class: 'pbar-ind' }) : null));
   const running = r.vendors.filter(v => v.bytes > 0);
+  const canSlim = slimmable();
   const max = Math.max(r.vendor_bytes, r.periphhub_bytes, 1);
   const bar = (cls, label, bytes) => h('div', { class: 'hbar ' + cls },
     h('div', { class: 'hbl' }, h('span', {}, label), h('strong', {}, mo(bytes))),
     h('div', { class: 'htrack' }, h('i', { style: `width:${Math.max(1.5, bytes / max * 100)}%` })));
-  return h('div', { class: 'hero' },
+  return h('div', { class: 'hero slimhero' },
     h('div', { class: 'hleft' },
-      h('div', { class: 'hlabel' }, 'Mémoire prise par les logiciels de marque'),
+      h('div', { class: 'hlabel' }, 'Logiciels de marque en fond'),
       countUp(h('div', { class: 'hvalue' + (r.vendor_bytes ? '' : ' zero') }, mo(r.vendor_bytes)), r.vendor_bytes),
       h('div', { class: 'muted small' }, running.length
-        ? `${plural(running.length, 'logiciel ouvert', 'logiciels ouverts')} en arrière-plan : ${running.map(v => v.name).join(', ')}.`
-        : 'Aucun logiciel constructeur connu ne tourne : votre PC est déjà léger.'),
+        ? `${plural(running.length, 'logiciel ouvert', 'logiciels ouverts')} : ${running.map(v => v.name).join(', ')}.`
+        : 'Votre PC est léger : aucun logiciel constructeur ne tourne en fond.'),
       gained() > 0 ? h('div', { class: 'gain' }, `${mo(gained())} libérés grâce à l’allègement`) : null,
+      canSlim.length > 1 && !$('slim').hidden ? h('button', { class: 'cta', onclick: slimAll }, `Tout alléger (${canSlim.length})`) : null,
       running.length && $('slim').hidden ? h('button', { class: 'cta', onclick: () => showTab('slim') }, 'Voir comment alléger') : null),
     h('div', { class: 'hright' },
       bar('vendor', 'Logiciels de marque', r.vendor_bytes),
-      bar('self', 'PeriphHub (cette fenêtre)', r.periphhub_bytes),
-      h('div', { class: 'muted small' }, 'Mémoire privée, mesurée comme dans le Gestionnaire des tâches.')));
+      bar('self', 'PeriphHub', r.periphhub_bytes),
+      h('div', { class: 'muted small' }, 'Mémoire privée en cours d’utilisation.')));
 }
 
 const STATUS = { supported: 'Pris en charge', experimental: 'Expérimental', partial: 'En partie', planned: 'Bientôt', rgb: 'Éclairage via OpenRGB',
@@ -1107,19 +1110,27 @@ const AUTO_LABEL = { run: 'Lancement au démarrage', dossier: 'Dossier Démarrag
 
 function vendorCard(v) {
   const nProc = v.processes.reduce((s, p) => s + p.count, 0);
-  const facts = [nProc ? plural(nProc, 'processus', 'processus') + ' en cours' : 'fermé'];
-  if (v.startup.length) facts.push(plural(v.startup.length, 'lancement automatique', 'lancements automatiques'));
-  if (v.devices) facts.push(plural(v.devices, `appareil ${v.brand} branché`, `appareils ${v.brand} branchés`));
-  return h('article', { class: 'vcard' + (v.bytes ? '' : ' idle') },
+  const active = activeStartup(v);
+  const log = journal.find(l => l.vendor === v.id);
+  const isClean = !v.bytes && !active;
+  const facts = [nProc ? plural(nProc, 'processus', 'processus') : 'fermé'];
+  if (active) facts.push(plural(active, 'démarrage auto', 'démarrages auto'));
+  if (v.devices) facts.push(plural(v.devices, `appareil ${v.brand}`, `appareils ${v.brand}`));
+  const keeps = LANG === 'en' && v.keeps_en || v.keeps;
+  const loses = LANG === 'en' && v.loses_en || v.loses;
+
+  return h('article', { class: 'vcard' + (isClean ? ' idle compact' : '') },
     h('div', { class: 'vhead' },
-      h('div', {}, h('div', { class: 'vname' }, v.name, v.verified ? null : h('span', { class: 'chip unknown' }, 'à confirmer')),
+      h('div', {}, h('div', { class: 'vname' }, v.name,
+        v.verified ? null : h('span', { class: 'chip unknown' }, 'à confirmer'),
+        log ? h('span', { class: 'chip supported' }, 'Allégé') : null),
         h('div', { class: 'muted small' }, facts.join(' · '))),
-      h('div', { class: 'vram' }, v.bytes ? mo(v.bytes) : '—')),
-    h('div', { class: 'vgrid' },
-      v.keeps ? h('div', { class: 'vkeep' }, h('strong', {}, 'Continue sans lui'), h('span', {}, LANG === 'en' && v.keeps_en || v.keeps)) : null,
-      v.loses ? h('div', { class: 'vlose' }, h('strong', {}, 'S’arrête sans lui'), h('span', {}, LANG === 'en' && v.loses_en || v.loses)) : null),
+      h('div', { class: 'vram' }, v.bytes ? mo(v.bytes) : active ? 'Auto' : '0 Mo')),
+    !isClean && (keeps || loses) ? h('div', { class: 'vnotes' },
+      keeps ? h('div', { class: 'vnote ok' }, h('b', {}, '✓'), h('span', {}, keeps)) : null,
+      loses ? h('div', { class: 'vnote bad' }, h('b', {}, '×'), h('span', {}, loses)) : null) : null,
     vendorActions(v),
-    v.processes.length || v.startup.length ? h('details', {},
+    v.processes.length || v.startup.length ? h('details', { class: 'vtech' },
       h('summary', {}, 'Détails techniques'),
       h('ul', {},
         v.processes.map(p => h('li', {}, `${p.name} ×${p.count} — ${mo(p.bytes)}`)),
@@ -1134,15 +1145,14 @@ function vendorActions(v) {
   if (log) {
     const freed = Math.max(0, log.before_bytes - log.after_bytes);
     return h('div', { class: 'vact' },
-      h('div', { class: 'vdone' }, h('span', { class: 'chip supported' }, 'Allégé le ' + fmtDate(log.date)),
-        freed ? h('span', { class: 'muted small' }, mo(freed) + ' libérés') : null),
+      freed ? h('div', { class: 'muted small' }, `Allégé le ${fmtDate(log.date)} · ${mo(freed)} libérés`) : null,
       h('div', { class: 'row-inline' },
-        v.bytes ? h('button', { class: 'ghost', onclick: () => slimRun('slim_close', v, 'Fermeture') }, 'Refermer')
-          : log.launch ? h('button', { class: 'ghost', onclick: () => slimRun('slim_open', v, 'Ouverture') }, 'Ouvrir pour un réglage') : null,
-        active ? h('button', { class: 'ghost', onclick: () => slimWizard(v) }, 'Alléger encore') : null,
-        h('button', { class: 'ghost', onclick: () => slimRun('slim_undo', v, 'Annulation') }, 'Annuler l’allègement')));
+        v.bytes ? h('button', { class: 'mini ghost', onclick: () => slimRun('slim_close', v, 'Fermeture') }, 'Refermer')
+          : log.launch ? h('button', { class: 'mini ghost', onclick: () => slimRun('slim_open', v, 'Ouverture') }, 'Ouvrir') : null,
+        active ? h('button', { class: 'mini ghost', onclick: () => slimWizard(v) }, 'Alléger encore') : null,
+        h('button', { class: 'mini ghost', onclick: () => slimRun('slim_undo', v, 'Annulation') }, 'Annuler')));
   }
-  if (!v.bytes && !active) return h('div', { class: 'vact' }, h('span', { class: 'muted small' }, 'Ne tourne pas et ne démarre pas avec Windows : rien à faire.'));
+  if (!v.bytes && !active) return h('div', { class: 'vact' }, h('span', { class: 'muted small' }, 'Inactif · rien à faire.'));
   return h('div', { class: 'vact' }, h('button', { onclick: () => slimWizard(v) }, 'Alléger'));
 }
 
@@ -1415,15 +1425,37 @@ function slimAll() {
 function renderSlim() {
   const box = $('slimBody');
   if (!report) return box.replaceChildren(h('div', { class: 'empty' }, NATIVE ? 'Analyse en cours…' : 'L’analyse ne fonctionne que dans l’appli PeriphHub.'));
-  box.replaceChildren(
-    slimExplain(),
-    ramHero(),
-    h('section', { class: 'block' },
-      h('div', { class: 'bhead' }, h('h3', {}, 'Logiciels de marque trouvés'),
-        h('span', { class: 'muted small' }, 'Les réglages enregistrés dans un appareil continuent de fonctionner quand son logiciel est fermé.'),
-        slimmable().length > 1 ? h('button', { class: 'lg', onclick: slimAll }, 'Tout alléger') : null),
-      report.vendors.length ? h('div', { class: 'vcards' }, report.vendors.map(vendorCard))
-        : h('div', { class: 'empty' }, 'Aucun logiciel constructeur connu sur ce PC. Le vôtre manque ? Copiez le rapport et ouvrez un ticket sur GitHub.')));
+  const activeList = report.vendors.filter(v => v.bytes > 0 || activeStartup(v) > 0);
+  const cleanList = report.vendors.filter(v => !v.bytes && !activeStartup(v));
+  const parts = [ramHero()];
+
+  if (activeList.length) {
+    parts.push(h('section', { class: 'block' },
+      h('div', { class: 'bhead' },
+        h('h3', {}, `À alléger (${activeList.length})`),
+        h('span', { class: 'muted small' }, 'Ferme en fond sans désinstaller ; vos réglages embarqués restent actifs.')),
+      h('div', { class: 'vcards' }, activeList.map(vendorCard))));
+  }
+
+  if (cleanList.length) {
+    const cleanCards = h('div', { class: 'vcards' }, cleanList.map(vendorCard));
+    if (activeList.length) {
+      parts.push(h('details', { class: 'compact-more' },
+        h('summary', {}, `${cleanList.length} logiciel${cleanList.length > 1 ? 's' : ''} déjà allégé${cleanList.length > 1 ? 's' : ''} ou inactif${cleanList.length > 1 ? 's' : ''}`),
+        cleanCards));
+    } else {
+      parts.push(h('section', { class: 'block' },
+        h('div', { class: 'bhead' }, h('h3', {}, 'Logiciels détectés (déjà propres)')),
+        cleanCards));
+    }
+  }
+
+  if (!report.vendors.length) {
+    parts.push(h('div', { class: 'empty' }, 'Aucun logiciel constructeur connu sur ce PC. Le vôtre manque ? Copiez le rapport et ouvrez un ticket sur GitHub.'));
+  }
+
+  parts.push(slimExplain(activeList.length > 0 && journal.length === 0));
+  box.replaceChildren(...parts);
 }
 
 $('copyReport').onclick = async () => {

@@ -3,6 +3,15 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.4.1
+
+- **Allègement simplifié et plus lisible** :
+  - Corrige le bug visuel de double encadré sur le bloc repliable *« Comment fonctionne l'allègement ? »* (et harmonise tous les blocs repliables `.compact-more` de l'application).
+  - Cartes logiciels constructeurs allégées : séparation nette entre les logiciels **à alléger** et ceux **déjà allégés ou inactifs**, résumé d'impact compact (`✓` / `×`) sans blocs criards, et bouton **Tout alléger** directement dans l'en-tête.
+  - Explication en 3 points ultra-courts, repliée proprement en bas de page dès que le PC est déjà léger.
+
+*In English: Streamlined Slimming page with cleaner vendor cards (separating active vs already-clean software, compact impact summary, direct Slim All button in hero) and fixed double-border visual bug on the collapsible “How does slimming work?” block.*
+
 ## 2.4.0
 
 - **Pilotage complet et fiable de tous les ventilateurs (CPU, boîtier et GPU AMD RDNA 2/3/4)** :
