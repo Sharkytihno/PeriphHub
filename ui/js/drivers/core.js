@@ -498,6 +498,9 @@ async function drvRestore(inst) {
 const SWATCHES = ['#ff2a2a', '#ff7a00', '#ffd400', '#2bff4f', '#00e5ff', '#2a5bff', '#a020ff', '#ff3ccf', '#ffffff'];
 const LIGHT_LABEL = { off: 'Éteint', static: 'Fixe', spectrum: 'Cycle de couleurs', breathing: 'Respiration' };
 
+// « De 400 à 3200 DPI, par pas de 50 » ; sans pas quand la souris n'accepte que certaines valeurs
+const dpiRange = d => `De ${d.min} à ${d.max} DPI` + (d.step > 0 ? `, par pas de ${d.step}.` : '.');
+
 function drvRender(inst) {
   if (inst.embed) return inst.embed(); // réglages intégrés à la page d'un autre appareil (son d'un casque HID)
   const sec = $(inst.key);
@@ -516,7 +519,7 @@ function drvRender(inst) {
       h('div', { class: 'row-inline' }, ...(d.presets || []).filter(p => p >= d.min && p <= d.max).map(p =>
         h('button', { class: 'mini ' + (p === s.dpi ? '' : 'ghost'), onclick: () => p !== s.dpi && drvSet(inst, `${p} DPI`, 'dpi', p) }, String(p)))),
       slider(d.min, d.max, d.step, s.dpi, ' DPI', selectDpi),
-      h('div', { class: 'muted small' }, `De ${d.min} à ${d.max} DPI, par pas de ${d.step}.`)));
+      h('div', { class: 'muted small' }, dpiRange(d))));
   }
   if (c.rate?.length && s.rate) {
     rows.push(field('Fréquence d’interrogation',

@@ -1,0 +1,33 @@
+// Écrans : défauts déjà rencontrés, pour qu'ils ne reviennent pas.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const read = p => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+
+test('DPI : une souris sans pas connu n’affiche pas « par pas de 0 »', () => {
+  const line = read('ui/js/drivers/core.js').split('\n').find(l => l.startsWith('const dpiRange'));
+  const dpiRange = vm.runInNewContext(line + '; dpiRange');
+  assert.equal(dpiRange({ min: 100, max: 3200, step: 0 }), 'De 100 à 3200 DPI.');
+  assert.equal(dpiRange({ min: 100, max: 3200, step: 50 }), 'De 100 à 3200 DPI, par pas de 50.');
+});
+
+test('Accessibilité : un titre principal, et des couleurs lisibles en thème clair (contraste 4,5:1)', () => {
+  assert.equal((read('ui/index.html').match(/<h1\b/g) || []).length, 1);
+  const light = read('ui/style.css').split(':root[data-theme=light] {')[1].split('}')[0];
+  const color = n => new RegExp(`--${n}: (#[0-9a-f]{6})`).exec(light)[1];
+  const lum = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4).reduce((a, c, i) => a + c * [.2126, .7152, .0722][i], 0);
+  for (const n of ['cost', 'ok', 'accent']) assert.ok(1.05 / (lum(color(n)) + .05) >= 4.5, `--${n} trop clair sur blanc`);
+});
+
+test('Catalogue : les appareils des testeurs sont reconnus sans être annoncés réglables', () => {
+  const list = JSON.parse(read('data/devices.json'));
+  for (const [vid, pid, kind] of [['258A', '0222', 'clavier'], ['03F0', '0B92', 'casque'], ['1B1C', '1B40', 'clavier']]) {
+    const d = list.filter(x => x.vid === vid && x.pid === pid && x.kind === kind);
+    assert.equal(d.length, 1, `${vid}:${pid}`);
+    assert.equal(d[0].status, 'known');
+    assert.equal(d[0].plugin, null);
+  }
+});

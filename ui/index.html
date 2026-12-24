@@ -21,7 +21,7 @@
         </g>
         <circle cx="32" cy="32" r="7.5" fill="#fff"/>
       </svg>
-      <span class="wm">Periph<b>Hub</b><small id="appVer"></small></span>
+      <h1 class="wm">Periph<b>Hub</b><small id="appVer"></small></h1>
     </div>
     <button data-tab="home">
       <svg class="ic" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
@@ -35,7 +35,7 @@
     </button>
     <button data-tab="tune">
       <svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 12 19 5"/><path d="M16 5h3v3"/><circle cx="12" cy="12" r="2"/></svg>
-      <span class="nl">Optimisation<small id="tuneSub">Diagnostic · GPU · Expert</small></span><span class="badge" id="tuneBadge" hidden></span>
+      <span class="nl">Optimisation<small id="tuneSub">Améliorer votre PC</small></span><span class="badge" id="tuneBadge" hidden></span>
     </button>
     <button data-tab="slim">
       <svg class="ic" viewBox="0 0 24 24"><path d="M5 19c9 0 14-6 14-15-9 0-14 5-14 14z"/><path d="M5 19 13 11"/></svg>
@@ -82,7 +82,7 @@
 
     <section class="page" id="slim">
       <header class="phead">
-        <div class="ptitle"><h2>Allègement</h2><div class="muted small">Libérez la mémoire prise par les logiciels de marque, sans rien perdre.</div></div>
+        <div class="ptitle"><h2>Allègement</h2><div class="muted small">Libérez la mémoire prise par les logiciels de marque. Rien n’est désinstallé.</div></div>
         <div class="pact"><span class="status" id="slimStatus"></span><button class="ghost" id="copyReport" disabled>Copier le rapport</button></div>
       </header>
       <div id="slimBody"></div>
@@ -103,12 +103,12 @@
       <header class="phead">
         <div class="ptitle">
           <h2>Optimisation</h2>
-          <div class="muted small">Diagnostic gratuit, optimisation GPU sécurisée et Mode Expert — Watchdog anti-boucle et retour usine 1 clic.</div>
+          <div class="muted small">Des améliorations pour votre PC, annulables à tout moment.</div>
         </div>
         <div class="pact">
           <span class="status" id="tuneStatus"></span>
           <button class="ghost" id="tuneRefresh">Actualiser</button>
-          <button class="ghost tune-danger-btn" id="tuneRollback">Retour usine 1 clic</button>
+          <button class="ghost" id="tuneRollback" title="Remet comme avant tout ce que PeriphHub a changé ici (pas les réglages faits dans le BIOS)">Tout annuler</button>
         </div>
       </header>
       <div id="tuneAlerts"></div>

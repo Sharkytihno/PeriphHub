@@ -380,7 +380,7 @@ function renderInventory(others) {
   const open = previous?.open ?? others.some(d => ['experimental', 'supported', 'partial'].includes(d.status));
   const previousSearch = $('deviceSearch');
   const focusedSearch = !!previousSearch && document.activeElement === previousSearch;
-  const search = h('input', { id: 'deviceSearch', type: 'search', placeholder: 'Nom, fabricant ou VID:PID', oninput: filter });
+  const search = h('input', { id: 'deviceSearch', type: 'search', placeholder: 'Nom ou fabricant', oninput: filter });
   search.value = previousSearch?.value || '';
   const empty = h('p', { class: 'muted small', role: 'status', hidden: true }, 'Aucun appareil ne correspond à la recherche.');
   const keys = others.map(d => searchKey([d.product, d.catalog_name, d.brand, d.manufacturer,
@@ -402,8 +402,7 @@ function renderInventory(others) {
         error ? h('details', { class: 'device-error' }, h('summary', {}, 'Détails techniques'),
           h('div', { class: 'muted small' }, error)) : null),
       NATIVE ? h('div', { class: 'dside' },
-        h('button', { class: 'mini ghost', 'data-device-report': true, onclick: () => diagDialog(id) }, 'Signaler'),
-        h('button', { class: 'mini ghost', onclick: () => copyDiag(id) }, 'Copier le diagnostic')) : null);
+        h('button', { class: 'mini ghost', 'data-device-report': true, onclick: () => diagDialog(id) }, 'Aide')) : null);
   });
   function filter() {
     const query = searchKey(search.value.trim());
@@ -491,7 +490,9 @@ function refreshHome() {
   if ($('home').hidden) return;
 
   const tiles = deviceTiles();
-  renderInventory(others);
+  // Aucun appareil prêt : ceux qu'un pilote est en train de joindre sont annoncés comme tels, pas comme un échec
+  const joining = tiles.length ? [] : others.filter(d => awaitingDriver(d) && !lastDeviceError(d));
+  renderInventory(others.filter(d => !joining.includes(d)));
   const live = [mouse, kb, hs, rgb].filter(Boolean).length + drvDevices().length;
   sub('homeLead', live ? plural(live, 'appareil disponible', 'appareils disponibles') : 'Vos appareils et votre PC, en un coup d’œil.');
   renderHomePc();
@@ -502,6 +503,9 @@ function refreshHome() {
         tiles.length ? h('span', { class: 'muted small' }, 'Cliquez sur un appareil pour le régler') : null),
       tiles.length ? h('div', { class: 'tiles' }, tiles)
         : h('div', { class: 'empty' }, !report ? loading('Recherche des appareils…')
+          : joining.length ? h('div', { class: 'joining' }, h('div', { class: 'spin', 'aria-hidden': 'true' }),
+            h('div', {}, h('strong', {}, joining.map(d => d.catalog_name || d.product || 'Appareil').join(', ')),
+              h('div', { class: 'muted small' }, 'Connexion en cours… Bougez la souris ou appuyez sur une touche si l’appareil est en veille.')))
           : others.length ? 'Aucun de vos appareils n’est encore réglable ici. Ceux que PeriphHub a trouvés sont juste en dessous.'
           : 'Aucun appareil pris en charge n’est branché. Branchez-en un : il apparaît ici tout seul.')),
     diagAsk(),
@@ -511,19 +515,13 @@ function refreshHome() {
   const diagnostics = $('homeDiagnostics');
   diagnostics.hidden = !NATIVE || !report;
   if (diagnostics.hidden) return;
-  if (!diagnostics.firstChild) diagnostics.append(h('section', { class: 'card homediag' },
-      h('div', {},
-        h('strong', {}, 'Un souci ou un appareil manquant ?'),
-        h('div', { class: 'muted small' }, 'Diagnostic anonymisé en 1 clic (appareils, capteurs, ventilateurs — aucune donnée personnelle).')),
-      h('div', { class: 'row-inline' },
-        h('button', { class: 'mini', 'data-diag-pc': true, onclick: sendPcDiag }, 'Envoyer le diagnostic'),
-        h('button', { class: 'mini ghost', 'data-diag-issue': true, title: 'Choisir un appareil et dire ce qui ne marche pas', onclick: () => diagDialog() }, 'Signaler…'),
-        h('button', { class: 'mini ghost', onclick: () => copyDiag() }, 'Copier'))));
-  const send = diagnostics.querySelector('[data-diag-pc]');
-  send.disabled = diagBusy;
-  const label = tx(diagBusy ? 'Envoi…' : 'Envoyer le diagnostic');
-  if (send.textContent !== label) send.textContent = label;
-  diagnostics.querySelector('[data-diag-issue]').disabled = diagBusy;
+  if (!diagnostics.firstChild) diagnostics.append(h('div', { class: 'homediag' },
+      h('span', { class: 'muted small' }, 'Un appareil manque ou ne marche pas ?'),
+      h('button', { class: 'mini ghost', 'data-diag-issue': true, onclick: () => diagDialog() }, 'Obtenir de l’aide')));
+  const help = diagnostics.querySelector('[data-diag-issue]');
+  help.disabled = diagBusy;
+  const label = tx(diagBusy ? 'Envoi…' : 'Obtenir de l’aide');
+  if (help.textContent !== label) help.textContent = label;
 }
 
 // Un périphérique USB bloque Windows : on l'explique au lieu de chercher indéfiniment
@@ -1126,10 +1124,12 @@ function vendorCard(v) {
         log ? h('span', { class: 'chip supported' }, 'Allégé') : null),
         h('div', { class: 'muted small' }, facts.join(' · '))),
       h('div', { class: 'vram' }, v.bytes ? mo(v.bytes) : active ? 'Auto' : '0 Mo')),
-    !isClean && (keeps || loses) ? h('div', { class: 'vnotes' },
-      keeps ? h('div', { class: 'vnote ok' }, h('b', {}, '✓'), h('span', {}, keeps)) : null,
-      loses ? h('div', { class: 'vnote bad' }, h('b', {}, '×'), h('span', {}, loses)) : null) : null,
     vendorActions(v),
+    !isClean && (keeps || loses) ? h('details', { class: 'vtech' },
+      h('summary', {}, 'Ce que vous gardez et perdez'),
+      h('div', { class: 'vnotes' },
+        keeps ? h('div', { class: 'vnote ok' }, h('b', {}, '✓'), h('span', {}, keeps)) : null,
+        loses ? h('div', { class: 'vnote bad' }, h('b', {}, '×'), h('span', {}, loses)) : null)) : null,
     v.processes.length || v.startup.length ? h('details', { class: 'vtech' },
       h('summary', {}, 'Détails techniques'),
       h('ul', {},
@@ -1153,7 +1153,7 @@ function vendorActions(v) {
         h('button', { class: 'mini ghost', onclick: () => slimRun('slim_undo', v, 'Annulation') }, 'Annuler')));
   }
   if (!v.bytes && !active) return h('div', { class: 'vact' }, h('span', { class: 'muted small' }, 'Inactif · rien à faire.'));
-  return h('div', { class: 'vact' }, h('button', { onclick: () => slimWizard(v) }, 'Alléger'));
+  return h('div', { class: 'vact' }, h('button', { class: slimmable().length > 1 ? 'ghost' : '', onclick: () => slimWizard(v) }, 'Alléger'));
 }
 
 // Ouvrir, refermer, annuler : résultat en notification puis nouvelle analyse
@@ -1454,7 +1454,7 @@ function renderSlim() {
     parts.push(h('div', { class: 'empty' }, 'Aucun logiciel constructeur connu sur ce PC. Le vôtre manque ? Copiez le rapport et ouvrez un ticket sur GitHub.'));
   }
 
-  parts.push(slimExplain(activeList.length > 0 && journal.length === 0));
+  parts.push(slimExplain());
   box.replaceChildren(...parts);
 }
 
@@ -1648,7 +1648,7 @@ function diagDialog(focus = '') {
     else { send.disabled = false; send.textContent = 'Envoyer'; }
   } }, 'Envoyer');
   const m = modal(
-    h('header', { class: 'dhead' }, h('h3', {}, 'Envoyer le diagnostic'),
+    h('header', { class: 'dhead' }, h('h3', {}, 'Obtenir de l’aide'),
       h('button', { class: 'x', title: 'Fermer', 'aria-label': 'Fermer', onclick: () => m.close() }, '×')),
     h('label', { class: 'stack tight' }, h('span', { class: 'muted small' }, 'Appareil concerné'), sel),
     h('label', { class: 'stack tight' }, h('span', { class: 'muted small' }, 'Ce qui ne marche pas (facultatif, mais ça aide beaucoup)'), area),
