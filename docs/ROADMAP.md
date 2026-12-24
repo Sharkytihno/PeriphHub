@@ -91,7 +91,7 @@ réglages : PeriphHub retient les choix et les renvoie quand le casque se rallum
 
 ## 0.7 à 0.22 ✅
 
-Détail dans le [README](../README.md) et le [CHANGELOG](../CHANGELOG.md) : passerelle OpenRGB, interface en
+Détail dans le [CHANGELOG](../CHANGELOG.md) : passerelle OpenRGB, interface en
 anglais, bibliothèque OpenMouse (souris de ~50 marques ; claviers Wooting, SteelSeries Apex Pro, Keychron HE),
 casques Razer Kraken, paquet Microsoft Store, plus aucun blocage, mises à jour intégrées, diagnostics envoyés
 sans compte GitHub.
@@ -119,4 +119,4 @@ sans compte GitHub.
 | Installeur signé | Nouvelle demande à SignPath Foundation quand le projet sera plus connu ([SIGNATURE.md](SIGNATURE.md)) |
 | Microsoft Store | Version signée par Microsoft, mise à jour par le Store ([MICROSOFT-STORE.md](MICROSOFT-STORE.md)) |
 | Autres langues | Ajouter un fichier `ui/i18n/<langue>.js` sur le modèle de `en.js` |
-| Capteurs de la carte mère | LibreHardwareMonitor + PawnIO demandent un pilote noyau : seulement en module optionnel (« + Ajouter un module »), jamais par défaut |
+| Températures et ventilateurs ✅ | Faits en 1.2, facultatifs : le service et le pilote PawnIO ne sont installés que si vous les activez |

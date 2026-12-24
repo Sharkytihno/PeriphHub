@@ -267,3 +267,12 @@ test('Optimisation : aucune mesure répétée quand la fenêtre est cachée ou s
   await timers.at(-1)();
   assert.ok(calls.includes('tune_gpu_metrics'));
 });
+
+test('Optimisation : le résultat envoyé ne contient pas l’identifiant propre à la carte', () => {
+  const { api } = loadTuneEnv(async () => null);
+  const id = 'PCI\\VEN_10DE&DEV_2786&SUBSYS_40961458&REV_A1\\4&1C3D25BB&0&0019';
+  const out = JSON.parse(api.tuneScrub(JSON.stringify({ gpus: [{ pnp_id: id, name: 'RTX 4070' }], autre: 'gardé' })));
+  assert.equal(out.gpus[0].pnp_id, 'PCI\\VEN_10DE&DEV_2786&SUBSYS_40961458&REV_A1');
+  assert.equal(out.gpus[0].name, 'RTX 4070');
+  assert.equal(out.autre, 'gardé');
+});

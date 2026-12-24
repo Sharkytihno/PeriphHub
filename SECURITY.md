@@ -29,4 +29,4 @@ An **antivirus false positive** is not a vulnerability: see [docs/SECURITE.md](d
 ## Modèle de sécurité / Security model
 
 [docs/SECURITE.md](docs/SECURITE.md) : ce que PeriphHub fait, ce qu'il s'interdit (firmware,
-anti-triche, pilotes noyau, programmes en ligne de commande en arrière-plan) et pourquoi.
+anti-triche), ce que ses fonctions facultatives installent (services, pilote PawnIO) et pourquoi.

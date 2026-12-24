@@ -157,7 +157,6 @@ async function tuneLoadAll(forceToast = false) {
     tuneUpdateBadge();
     setStatus('tuneStatus', '');
     if (forceToast && typeof toast === 'function') toast('Analyse actualisée');
-    tuneMaybeAutoQualify(diag);
   } catch (e) {
     setStatus('tuneStatus', 'Erreur d’analyse', 'err');
     if (typeof toast === 'function') toast(tuneErr(e), 'err');
@@ -802,10 +801,13 @@ function tuneNeedsQualification(diag) {
   return { needed: labels.length > 0, labels, hasSoftGpuTest, hasSoftCpuTest, sig };
 }
 
+// L'identifiant Windows d'une carte finit par une partie propre à cet exemplaire : jamais envoyée
+const tuneScrub = text => text.replace(/(PCI(?:\\\\|#)VEN_[^"\\#]*)(?:\\\\|#)[^"]*/gi, '$1');
+
 async function tunePostQualifyRelay(payload, summary, auto) {
   const url = typeof DIAG_URL === 'string' ? DIAG_URL : 'https://sharkywedding.fr/periphhub/diag';
   const ver = (typeof report !== 'undefined' && report?.version) ? report.version : '?';
-  const text = JSON.stringify(payload, null, 2);
+  const text = tuneScrub(JSON.stringify(payload, null, 2));
   const r = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain' },
@@ -816,22 +818,6 @@ async function tunePostQualifyRelay(payload, summary, auto) {
     throw new Error(j.error || `HTTP ${r.status}`);
   }
   return true;
-}
-
-function tuneMaybeAutoQualify(diag) {
-  if (typeof diagAuto !== 'function' || diagAuto() !== '1') return;
-  const qual = tuneNeedsQualification(diag);
-  if (!qual.needed) return;
-  try {
-    if (localStorage.getItem('tuneQualifySent') === qual.sig) return;
-  } catch {}
-  (async () => {
-    try {
-      const qualRep = await tuneSafeInvoke('tune_qualify_report');
-      await tunePostQualifyRelay({ kind: 'tune_qualify_auto', report: qualRep }, `[Qualif Auto] ${qual.labels.join(', ')}`, true);
-      try { localStorage.setItem('tuneQualifySent', qual.sig); } catch {}
-    } catch {}
-  })();
 }
 
 async function tuneSendQualification(modeOrBool) {
@@ -872,7 +858,7 @@ async function tuneSendQualification(modeOrBool) {
         );
       }
     } catch (netErr) {
-      const jsonStr = JSON.stringify(payload, null, 2);
+      const jsonStr = tuneScrub(JSON.stringify(payload, null, 2));
       try { await navigator.clipboard.writeText(jsonStr); } catch {}
       setStatus('tuneStatus', 'Copié', 'err');
       if (typeof toast === 'function') toast(`Envoi impossible (${netErr.message}) : le résultat est copié dans le presse-papiers.`, 'err');
@@ -901,5 +887,6 @@ if (typeof globalThis !== 'undefined') {
     tuneRollbackAll,
     tuneNeedsQualification,
     tuneSendQualification,
+    tuneScrub,
   };
 }

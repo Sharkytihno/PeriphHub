@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://sharkytihno.github.io/PeriphHub/sitemap.xml
