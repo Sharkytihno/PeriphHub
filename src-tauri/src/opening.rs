@@ -36,7 +36,16 @@ pub fn wait_if_retry() {
 
 /// Crée la fenêtre principale (tauri.conf.json, « create: false »). Ne revient pas en cas d'échec.
 pub fn main_window(app: &AppHandle, hidden: bool) {
-    let made = app.config().app.windows.iter().try_for_each(|c| WebviewWindowBuilder::from_config(app, c)?.build().map(|_| ()));
+    // WebView2 absent : Tauri afficherait son propre message, en anglais seulement, à chaque relance et même
+    // au démarrage de Windows. On le vérifie donc avant de créer la fenêtre.
+    let missing = tauri::webview_version().is_err();
+    let made = if missing {
+        Err("WebView2 introuvable".to_string())
+    } else {
+        app.config().app.windows.iter()
+            .try_for_each(|c| WebviewWindowBuilder::from_config(app, c)?.build().map(|_| ()))
+            .map_err(|e| e.to_string())
+    };
     let Err(e) = made else { return };
     crate::system::note_error(&format!("fenêtre non créée : {e}"));
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -47,18 +56,24 @@ pub fn main_window(app: &AppHandle, hidden: bool) {
         }
     }
     if !hidden {
-        explain();
+        explain(missing);
     }
     std::process::exit(1);
 }
 
-fn explain() {
+const NO_ANSWER: &str = "PeriphHub n’a pas réussi à ouvrir sa fenêtre : WebView2, le composant d’affichage de Windows, ne répond pas.\n\
+    Redémarrez le PC, puis rouvrez PeriphHub. Vos réglages sont intacts.\n\n\
+    PeriphHub could not open its window: WebView2, the Windows display component, is not responding.\n\
+    Restart the PC, then open PeriphHub again. Your settings are safe.";
+const NOT_FOUND: &str = "PeriphHub n’a pas réussi à ouvrir sa fenêtre : WebView2, le composant d’affichage de Windows, est introuvable sur ce PC.\n\
+    Réinstallez PeriphHub : son installeur le remet en place. Vos réglages sont intacts.\n\n\
+    PeriphHub could not open its window: WebView2, the Windows display component, was not found on this PC.\n\
+    Install PeriphHub again: its installer puts it back. Your settings are safe.";
+
+fn explain(missing: bool) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND};
     let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let text = w("PeriphHub n’a pas réussi à ouvrir sa fenêtre : WebView2, le composant d’affichage de Windows, ne répond pas.\n\
-        Redémarrez le PC, puis rouvrez PeriphHub. Vos réglages sont intacts.\n\n\
-        PeriphHub could not open its window: WebView2, the Windows display component, is not responding.\n\
-        Restart the PC, then open PeriphHub again. Your settings are safe.");
+    let text = w(if missing { NOT_FOUND } else { NO_ANSWER });
     let title = w("PeriphHub");
     unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND) };
 }
@@ -82,6 +97,14 @@ mod tests {
     fn premier_lancement() {
         assert_eq!(retries(["--reessai=abc".to_string()].into_iter()), 0);
         assert_eq!(retries(std::iter::empty()), 0);
+    }
+
+    /// WebView2 absent : vérifié avant la création, sinon Tauri bloque sur son propre message à chaque relance
+    #[test]
+    fn webview2_absent_verifie_avant_la_creation() {
+        let src = include_str!("opening.rs");
+        assert!(src.find("tauri::webview_version()").unwrap() < src.find("WebviewWindowBuilder::from_config").unwrap());
+        assert!(NOT_FOUND.contains("Réinstallez") && NO_ANSWER.contains("Redémarrez"));
     }
 
     /// La fenêtre ne doit plus être créée par Tauri lui-même : son échec y est fatal

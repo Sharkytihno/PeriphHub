@@ -3,7 +3,7 @@
 #   2. mise à jour par le nouvel installeur, comme le fait PeriphHub (/UPDATE) ;
 #   3. un seul PeriphHub reste, il s'ouvre, les données et les raccourcis suivent ;
 #   4. mémoire et processeur, fenêtre ouverte puis fermée ;
-#   5. WebView2 introuvable : relances, erreur notée, aucun processus oublié ;
+#   5. WebView2 en panne, puis absent : relances, erreur notée, aucun processus oublié ;
 #   6. désinstallation propre.
 param([Parameter(Mandatory)][string]$Ancien, [Parameter(Mandatory)][string]$Nouveau, [string]$Sortie = 'essai')
 $ErrorActionPreference = 'Stop'
@@ -30,7 +30,9 @@ function Measure-App([string]$Nom) {
   $b = Get-Tree; $cpu2 = ($b | Measure-Object { $_.TotalProcessorTime.TotalMilliseconds } -Sum).Sum
   $mem = ($b | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB
   $ws = ($b | Measure-Object WorkingSet64 -Sum).Sum / 1MB
-  $ligne = '{0} : {1:N0} Mo privés, {2:N0} Mo de plage de travail, {3:N1} % d''un cœur, {4} processus' -f $Nom, $mem, $ws, (($cpu2 - $cpu) / 300), @($b).Count
+  $ids = @($b | ForEach-Object Id)
+  $gt = (Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object { $_.IDProcess -in $ids } | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB
+  $ligne = '{0} : {5:N0} Mo dans le Gestionnaire des tâches ({1:N0} Mo réservés, {2:N0} Mo avec le partagé), {3:N1} % d''un cœur, {4} processus' -f $Nom, $mem, $ws, (($cpu2 - $cpu) / 300), @($b).Count, $gt
   Write-Host "MESURE $ligne"; Add-Content "$Sortie/mesures.txt" $ligne -Encoding utf8
 }
 Add-Type -Namespace Ph -Name Win -MemberDefinition '
@@ -92,17 +94,30 @@ Start-Sleep 40
 Test-Point (($null -ne (Get-Process periphhub -ErrorAction SilentlyContinue)) -and ($null -eq (Get-Main))) 'démarre caché en arrière-plan'
 Measure-App 'Fenêtre fermée'
 
-Write-Host '--- 5. WebView2 ne répond pas'
+# Deux pannes de WebView2 : son programme s'arrête aussitôt, puis il manque tout à fait
+$wv = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+$lignes = { @(Get-Content "$vieux\erreurs.log" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'ouverture' }).Count }
+function Test-Panne([string]$Nom) {
+  Remove-Item "$vieux\erreurs.log" -ErrorAction SilentlyContinue
+  Start-Process "$neuf\periphhub.exe" '--background'
+  Test-Point (Wait-Until { (& $lignes) -ge 4 } 60) "$Nom : 1 essai puis 3 relances, notés"
+  Start-Sleep 6
+  Test-Point ((& $lignes) -eq 4 -and -not (Get-Process periphhub -ErrorAction SilentlyContinue)) "$Nom : puis arrêt net, sans message bloquant"
+  Get-Content "$vieux\erreurs.log" -Encoding utf8 -ErrorAction SilentlyContinue
+  Get-Process periphhub -ErrorAction SilentlyContinue | Stop-Process -Force
+}
+Write-Host '--- 5. WebView2 en panne, puis absent'
 Get-Process periphhub, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 3
-$wv = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+$moteur = (Get-ChildItem $wv -Recurse -Filter msedgewebview2.exe | Select-Object -First 1).FullName
+takeown /f $moteur | Out-Null; icacls $moteur /grant '*S-1-5-32-544:F' | Out-Null
+Rename-Item $moteur 'ecarte.exe'
+Set-Content "$env:TEMP\faux.cs" 'class P { static void Main() { } }'
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$moteur" "$env:TEMP\faux.cs"
+Test-Panne 'en panne'
+Remove-Item $moteur; Rename-Item (Join-Path (Split-Path $moteur) 'ecarte.exe') 'msedgewebview2.exe'
 Rename-Item $wv 'Application-ecartee'
-Start-Process "$neuf\periphhub.exe" '--background'
-$lignes = { @(Get-Content "$vieux\erreurs.log" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'ouverture' }).Count }
-Test-Point (Wait-Until { (& $lignes) -ge 4 } 60) '1 essai puis 3 relances, notés'
-Start-Sleep 6
-Test-Point ((& $lignes) -eq 4 -and -not (Get-Process periphhub -ErrorAction SilentlyContinue)) 'puis arrêt net'
-Get-Content "$vieux\erreurs.log" -Encoding utf8 -ErrorAction SilentlyContinue
+Test-Panne 'absent'
 Rename-Item "$(Split-Path $wv)\Application-ecartee" 'Application'
 
 Write-Host '--- 6. Désinstallation'
