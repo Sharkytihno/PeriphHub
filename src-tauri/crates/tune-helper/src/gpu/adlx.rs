@@ -408,9 +408,9 @@ pub fn read_amd_gpu_for_pnp(expected_pnp: Option<&str>) -> Result<GpuSnapshot, S
     let voltage_writable = is_offset_mode || AMD_ABS_VOLTAGE_QUALIFIED;
     let tuning_supported = sup_gfx && sup_pwr && voltage_writable && pnp_valid;
     let beta_note = if !pnp_valid {
-        Some("Identifiant PnP ADLX illisible : écriture désactivée en fail-closed.".into())
+        Some("Carte non identifiée par son pilote : PeriphHub ne la modifie pas.".into())
     } else if sup_gfx && sup_pwr && !voltage_writable {
-        Some("Ce GPU AMD (ex. RDNA 2/3) expose une tension absolue mV plutôt qu'un décalage négatif : utilisez le test doux 1 clic pour le qualifier.".into())
+        Some("Carte pas encore confirmée : PeriphHub ne la modifie pas tant que l'essai court n'est pas passé.".into())
     } else {
         None
     };

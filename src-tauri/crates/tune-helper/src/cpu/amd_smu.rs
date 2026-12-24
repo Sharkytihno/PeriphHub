@@ -67,8 +67,8 @@ impl PawnHandle {
         if h == INVALID_HANDLE_VALUE {
             let e = std::io::Error::last_os_error();
             return Err(match e.raw_os_error() {
-                Some(2) | Some(3) => "Pilote signé PawnIO non installé ou arrêté".into(),
-                Some(5) => "Droits administrateur (ou service PeriphHubTuneSvc) requis pour accéder à PawnIO".into(),
+                Some(2) | Some(3) => "Le pilote PawnIO n'est pas installé.".into(),
+                Some(5) => "Activez « Garder les réglages au démarrage » pour lire et régler ce processeur.".into(),
                 _ => format!("Ouverture PawnIO impossible : {e}"),
             });
         }
@@ -319,9 +319,9 @@ pub fn read_amd_snapshot(name: &str, cores: u32) -> Result<CpuSnapshot, String> 
         tuning_supported: writable,
         hardware_beta_required: beta,
         status_note: if writable {
-            format!("{label} prêt via PawnIO signé (RyzenSMU).")
+            "Réglable depuis PeriphHub.".to_string()
         } else {
-            format!("{label} : écriture désactivée (seul Ryzen 9000 Zen 5 8/16 cœurs est qualifié sur matériel réel).")
+            "Lecture seule : seuls les Ryzen 9000 à 8 ou 16 cœurs sont confirmés pour l'instant.".to_string()
         },
         amd_codename: Some(label.to_string()),
         amd_co_offsets: offsets,

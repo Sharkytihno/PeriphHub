@@ -1581,6 +1581,16 @@ const I18N_EN = {
   'Ce modèle n’accepte pas de courbes personnalisées : seuls les profils.': 'This model does not accept custom curves, only profiles.',
   'Réglages actifs, persistants après redémarrage et réappliqués automatiquement en sortie de veille.': 'Settings are active, kept after a restart and re-applied when the PC wakes up.',
   'La carte mère et la carte graphique gardent la main tant que vous ne changez rien.': 'The motherboard and graphics card stay in charge until you change something.',
+  'Carte pas encore confirmée : PeriphHub ne la modifie pas tant que l’essai court n’est pas passé.': 'Card not confirmed yet: PeriphHub will not change it until the short test has passed.',
+  'Carte non identifiée par son pilote : PeriphHub ne la modifie pas.': 'Card not identified by its driver: PeriphHub does not change it.',
+  'Carte Intel Arc : lecture seule pour l’instant.': 'Intel Arc card: read-only for now.',
+  'Carte Intel Arc : lecture seule, et pilote Intel incomplet.': 'Intel Arc card: read-only, and incomplete Intel driver.',
+  'Réglable depuis PeriphHub.': 'Adjustable from PeriphHub.',
+  'Lecture seule : seuls les Ryzen 9000 à 8 ou 16 cœurs sont confirmés pour l’instant.': 'Read-only: only 8 or 16-core Ryzen 9000 processors are confirmed for now.',
+  'Le pilote PawnIO n’est pas installé.': 'The PawnIO driver is not installed.',
+  'Activez « Garder les réglages au démarrage » pour lire et régler ce processeur.': 'Turn on “Keep settings at startup” to read and adjust this processor.',
+  'Processeur non pris en charge.': 'Processor not supported.',
+  'Activer EXPO / XMP sur votre carte mère': 'Turn on EXPO / XMP on your motherboard',
 };
 
 // {} = variable part (translated in turn when it is a known text)
@@ -1933,6 +1943,11 @@ const I18N_EN_T = {
   'Sonde {} : {}': 'Probe {}: {}',
   'Erreur interne {}': 'Internal error {}',
   'GPU ADLX — erreur : {}': 'GPU ADLX: error: {}',
+  'Limites actuelles : {} W et {} W. Elles sont verrouillées par le BIOS : suivez le guide ci-dessous.': 'Current limits: {} W and {} W. They are locked by the BIOS: follow the guide below.',
+  'Limites actuelles : {} W et {} W.': 'Current limits: {} W and {} W.',
+  'Limites actuelles : {} W et {} W. Lecture seule : processeur pas encore confirmé.': 'Current limits: {} W and {} W. Read-only: processor not confirmed yet.',
+  'Activer EXPO / XMP sur votre carte mère ({})': 'Turn on EXPO / XMP on your motherboard ({})',
+  'De {} à {} DPI.': 'From {} to {} DPI.',
 };
 
 // Plurals and sentences assembled from pieces

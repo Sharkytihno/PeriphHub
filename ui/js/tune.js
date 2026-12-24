@@ -327,7 +327,7 @@ function renderTuneMore() {
 
 function renderBiosGuideCard(guide, open = false) {
   return h('details', { class: 'card tune-guide', open },
-    h('summary', {}, h('strong', {}, `${guide.title} (touche ${guide.bios_key})`)),
+    h('summary', {}, h('strong', {}, guide.title)),
     h('ol', { class: 'tune-steps' }, ...(guide.steps || []).map(s => h('li', {}, s))),
     h('div', { class: 'muted small' }, guide.safety_note));
 }

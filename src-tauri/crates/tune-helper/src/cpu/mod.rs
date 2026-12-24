@@ -84,7 +84,7 @@ pub fn detect_cpu_snapshot() -> CpuSnapshot {
             pawnio_ready: false,
             tuning_supported: false,
             hardware_beta_required: false,
-            status_note: "Architecture CPU non prise en charge pour le tuning.".into(),
+            status_note: "Processeur non pris en charge.".into(),
             amd_codename: None,
             amd_co_offsets: None,
             intel_uvp_locked: None,

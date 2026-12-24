@@ -107,10 +107,22 @@ test('Anglais : tous les messages d’erreur du programme sont traduits', () => 
   assert.deepEqual(missing(out).filter(s => !inner.test(s)), []);
 });
 
+test('Anglais : les notes sur le matériel sont traduites, sans ligne de commande', () => {
+  const out = [];
+  for (const f of ['gpu/nvml', 'gpu/adlx', 'gpu/igcl', 'cpu/amd_smu', 'cpu/intel_msr', 'cpu/mod']) {
+    const src = read(`src-tauri/crates/tune-helper/src/${f}.rs`).split('#[cfg(test)]')[0];
+    for (const m of src.matchAll(/(?:beta_note|status_note)\b(?: =|:) (?!None|Option|String)([\s\S]*?)\n(?:        |    )\S?[^\n]*(?:amd_|let |\};)/g)) out.push(...literals(m[1], true).map(s => s.replace(/\{[^}]*\}/g, '{}')));
+  }
+  assert.ok(out.length >= 8, `${out.length} notes trouvées`);
+  assert.deepEqual(missing(out), []);
+  assert.deepEqual(out.filter(s => /--\w|\.exe/.test(s)), []);
+});
+
 test('Anglais : les pluriels sont traduits', () => {
   for (const [fr, en] of [['1 sortie sans ventilateur détecté (n° 3)', '1 header with no fan detected (n° 3)'],
     ['2 appareils pilotés par OpenRGB', '2 devices controlled by OpenRGB'], ['Tout marche : 4 réglages sur 4.', 'Everything works: 4 of 4 settings.'],
     ['3 réglages sur 4 marchent.', '3 of 4 settings work.'], ['Pilote 32.0.1 · 16 GB · En ce moment :', 'Driver 32.0.1 · 16 GB · Right now:'], ['Envoi impossible (x) : utilisez « Copier le diagnostic » et envoyez-le vous-même.', 'Sending failed (x): use “Copy diagnostics” and send them yourself.'],
+    ['Batterie 83 % · Sans fil (récepteur, emplacement 1) · firmware U10', 'Battery 83 % · Wireless (receiver, slot 1) · firmware U10'],
     ['1 démarrage auto', '1 auto-start'], ['1 appareil Razer', '1 Razer device'],
     ['3 améliorations possibles', '3 possible improvements']]) assert.equal(tr(fr), en);
 });
