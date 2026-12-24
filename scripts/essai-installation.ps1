@@ -59,6 +59,7 @@ Start-Process $Ancien '/S' -Wait
 Test-Point (Test-Path "$vieux\periphhub.exe") 'ancienne version dans le compte'
 Test-Point ((Get-Link $menu) -eq "$vieux\periphhub.exe") 'son raccourci du menu Démarrer'
 Set-Content "$vieux\allegement.json" '[]' -Encoding ascii
+if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }
 New-ItemProperty $run PeriphHub -Value "`"$vieux\periphhub.exe`" --background" -Force | Out-Null
 
 Write-Host '--- 2. Mise à jour'
