@@ -48,7 +48,7 @@ pub fn ram_xmp_expo_guide(board_name: &str, is_amd_cpu: bool) -> BiosGuide {
                 "Passez en Mode Avancé (F2) ou restez en Easy Mode.".into(),
                 format!("Allez dans Tweaker -> Extreme Memory Profile (X.M.P.) / AMD EXPO et choisissez Profile 1 ({profile_term})."),
                 "Vérifiez que les barrettes sont bien sur les emplacements A2 et B2 (double canal).".into(),
-                "Sauvegardez et quittez (F10), puis lancez le test RAM intégré de PeriphHub (zéro pagination).".into(),
+                "Sauvegardez et quittez (F10), puis lancez le test RAM de PeriphHub.".into(),
             ],
         ),
         BoardVendor::Asus => (
@@ -129,7 +129,7 @@ pub fn intel_cpu_bios_guide(board_name: &str, uvp_locked: bool) -> BiosGuide {
     if uvp_locked {
         steps.insert(
             0,
-            "Sous-voltage logiciel verrouillé par le BIOS (Intel Undervolt Protection / Plundervolt / HVCI) : un ajustement de tension exige de passer par le BIOS ci-dessous ; vous pouvez néanmoins ajuster PL1/PL2 directement depuis PeriphHub.".into(),
+            "Sous-voltage logiciel verrouillé par le BIOS (Intel Undervolt Protection / Plundervolt / HVCI) : la tension et les limites de puissance se règlent dans le BIOS, comme ci-dessous.".into(),
         );
     }
     BiosGuide {

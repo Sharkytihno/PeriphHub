@@ -27,7 +27,7 @@ pub fn from_store() -> bool {
 /// aucune élévation UAC n'y est tentée. Appelé en tête de chaque fonction qui relance en administrateur.
 pub fn deny_store_elevation() -> Result<(), String> {
     if from_store() {
-        return Err("indisponible dans la version Microsoft Store, qui fonctionne sans droits administrateur :                     installez la version GitHub de PeriphHub pour cette fonction"
+        return Err("indisponible dans la version Microsoft Store, qui fonctionne sans droits administrateur : installez la version GitHub de PeriphHub pour cette fonction"
             .into());
     }
     Ok(())

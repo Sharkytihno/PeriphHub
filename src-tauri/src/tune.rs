@@ -224,7 +224,7 @@ pub fn elevate_tune_service(action: &str) -> Result<Option<u32>, String> {
 fn run_elevated_cli(args: &str) -> Result<(), String> {
     let tune_exe = find_tune_exe()?;
     match shell_execute_elevated(&tune_exe, args, 60_000)? {
-        None => Err("Validation administrateur (UAC) annulée par l'utilisateur.".into()),
+        None => Err("Autorisation Windows refusée : rien n'a été changé.".into()),
         Some(0) => Ok(()),
         Some(5) => Err("Accès administrateur refusé (code 5).".into()),
         Some(code) => Err(format!("L'opération privilégiée a échoué (code {code}).")),
@@ -248,7 +248,7 @@ pub fn privileged_command(cmd: &Value) -> Result<Value, String> {
 
     let st = svc_state(SERVICE);
     if st.is_none() {
-        return Err("Service d'optimisation non activé : cliquez sur « Activer le service (1 validation Windows) » pour débloquer les actions avancées.".into());
+        return Err("Activez d'abord « Garder les réglages au démarrage ».".into());
     }
     if st != Some(SERVICE_RUNNING) {
         start_service()?;
@@ -985,7 +985,7 @@ pub fn apply_gpu_action(target: GpuProfileTarget, profile_name: String, persist:
             st.disclaimer.require_tier2()?;
             if st.desactive_gpu {
                 return Err(format!(
-                    "Profil GPU bloqué par le Watchdog ({}) : cliquez sur « Réarmer (validation UAC) » avant de réappliquer.",
+                    "Profil GPU bloqué par le Watchdog ({}) : cliquez sur « Réactiver » avant de l'appliquer.",
                     if st.motif_gpu.is_empty() { "incident ou révocation" } else { &st.motif_gpu }
                 ));
             }
@@ -993,7 +993,7 @@ pub fn apply_gpu_action(target: GpuProfileTarget, profile_name: String, persist:
                 let conflicts = win::usb_net::detect_external_tuning_conflicts();
                 if !conflicts.is_empty() {
                     return Err(format!(
-                        "Persistance refusée : tâche(s) d'optimisation externe déjà active(s) ({}). Décochez la persistance ou désactivez le gestionnaire externe.",
+                        "Un autre logiciel règle déjà ce PC au démarrage ({}). Décochez « Garder au démarrage », ou désactivez cet autre logiciel.",
                         conflicts.join(", ")
                     ));
                 }
@@ -1054,7 +1054,7 @@ pub fn apply_gpu_action(target: GpuProfileTarget, profile_name: String, persist:
             } else {
                 if persist {
                     let _ = gpu::reset_factory_verified_for_pnp(gpu::GpuVendor::Amd, Some(&pnp_id));
-                    return Err("La persistance au démarrage avec Watchdog requiert d'activer le service d'optimisation (1 validation Windows).".into());
+                    return Err("Activez d'abord « Garder les réglages au démarrage ».".into());
                 }
                 let mut cur = st;
                 cur.gpu_profile_name = profile_name;

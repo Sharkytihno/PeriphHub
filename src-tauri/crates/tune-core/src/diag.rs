@@ -129,10 +129,10 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                 id: "ram_single_channel".into(),
                 category: "ram".into(),
                 severity: Severity::Warn,
-                title: format!("Mémoire en canal unique (1 barrette, {total_gb} Go)"),
-                detail: "Une seule barrette réduit la bande passante mémoire jusqu'à 30–40 % dans les jeux sensibles au processeur. L'ajout d'une seconde barrette identique sur les slots A2/B2 active le double canal.".into(),
+                title: format!("Une seule barrette de mémoire ({total_gb} Go)"),
+                detail: "Une deuxième barrette identique accélère les jeux qui sollicitent beaucoup le processeur.".into(),
                 action_id: Some("guide_bios_ram".into()),
-                action_label: Some("Voir le guide RAM / BIOS".into()),
+                action_label: Some("Voir le guide".into()),
                 reversible: true,
                 warranty_safe: true,
             });
@@ -149,10 +149,10 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                 id: "ram_jedec_no_xmp".into(),
                 category: "ram".into(),
                 severity: Severity::Warn,
-                title: format!("RAM probablement en JEDEC ({min_cfg} MT/s au lieu de {max_rated} MT/s)"),
-                detail: "Le profil XMP/EXPO ne semble pas activé dans le BIOS : vous perdez des performances gratuites en jeu (surtout en 1 % low).".into(),
+                title: "Votre mémoire semble tourner au ralenti".into(),
+                detail: format!("{min_cfg} au lieu de {max_rated} MT/s. À activer une fois dans le BIOS, au démarrage du PC : on vous guide."),
                 action_id: Some("guide_bios_ram".into()),
-                action_label: Some("Guide BIOS XMP/EXPO".into()),
+                action_label: Some("Voir le guide".into()),
                 reversible: true,
                 warranty_safe: true,
             });
@@ -162,7 +162,7 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                 category: "ram".into(),
                 severity: Severity::Ok,
                 title: format!("Mémoire : {} × {} Go ({} MT/s)", active.len(), total_gb / active.len() as u64, min_cfg),
-                detail: "Configuration mémoire cohérente (double canal / fréquence nominale atteinte).".into(),
+                detail: "Elle tourne à la vitesse prévue.".into(),
                 action_id: None,
                 action_label: None,
                 reversible: true,
@@ -179,13 +179,10 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                 category: "display".into(),
                 severity: Severity::Warn,
                 title: format!(
-                    "Écran {} bloqué à {} Hz (capable de {} Hz)",
+                    "Votre écran {} tourne à {} Hz au lieu de {}",
                     d.monitor_name, d.current_hz, d.max_hz_at_current_res
                 ),
-                detail: format!(
-                    "Gain gratuit immédiat : passez en {}×{} @ {} Hz avec confirmation automatique 15 s (retour arrière auto si l'image ne s'affiche pas).",
-                    d.current_width, d.current_height, d.max_hz_at_current_res
-                ),
+                detail: "L'image sera plus fluide. Sans confirmation de votre part, l'écran revient tout seul en arrière après 15 secondes.".into(),
                 action_id: Some(format!("fix_display_hz:{}", d.device_name)),
                 action_label: Some(format!("Passer à {} Hz", d.max_hz_at_current_res)),
                 reversible: true,
@@ -196,11 +193,11 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                 id: format!("display_hz_ok_{}", sanitize_id(&d.device_name)),
                 category: "display".into(),
                 severity: Severity::Ok,
-                title: format!("Écran {} : {}×{} @ {} Hz", d.monitor_name, d.current_width, d.current_height, d.current_hz),
+                title: format!("Écran {} : {}×{} à {} Hz", d.monitor_name, d.current_width, d.current_height, d.current_hz),
                 detail: if d.max_hz_at_current_res > d.current_hz {
-                    format!("Fréquence max détectée : {} Hz (réglage actuel conservé).", d.max_hz_at_current_res)
+                    format!("Il peut monter à {} Hz : votre réglage est gardé.", d.max_hz_at_current_res)
                 } else {
-                    "Fréquence maximale native active.".into()
+                    "C'est son maximum.".into()
                 },
                 action_id: None,
                 action_label: None,
@@ -214,8 +211,8 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                 id: format!("display_freesync_{}", sanitize_id(&d.monitor_name)),
                 category: "display".into(),
                 severity: Severity::Warn,
-                title: format!("FreeSync désactivé sur {}", d.monitor_name),
-                detail: "L'écran prend en charge AMD FreeSync mais il est désactivé : l'activer supprime le déchirement d'image et améliore la fluidité sans coût de latence notable.".into(),
+                title: format!("FreeSync est désactivé sur {}", d.monitor_name),
+                detail: "L'activer évite les images coupées en deux dans les jeux.".into(),
                 action_id: Some(format!("fix_freesync_on:{}", d.monitor_name)),
                 action_label: Some("Activer FreeSync".into()),
                 reversible: true,
@@ -231,9 +228,9 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                 id: "net_realtek_netadaptercx".into(),
                 category: "network".into(),
                 severity: Severity::Warn,
-                title: format!("Pilote réseau Realtek NetAdapterCx détecté ({})", n.driver_file),
+                title: format!("Pilote réseau Realtek à surveiller ({})", n.driver_file),
                 detail: format!(
-                    "Adaptateur {} (version {}). Certains pilotes Realtek NetAdapterCx (série 1168.x) sont connus pour provoquer des pics de latence ou micro-coupures réseau sur certains systèmes. En cas de saccades réseau, le pilote NDIS officiel Realtek constitue une piste de diagnostic (lecture seule, aucune modification automatique).",
+                    "Carte {} (version {}). Certaines versions de ce pilote provoquent des saccades. Si vous en avez, essayez l'autre pilote proposé par Realtek (NDIS). PeriphHub n'y touche pas.",
                     n.name, n.driver_version
                 ),
                 action_id: None,
@@ -250,10 +247,10 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
             id: "usb_hid_epm".into(),
             category: "usb".into(),
             severity: Severity::Warn,
-            title: format!("Veille énergétique USB active sur {} périphérique(s) souris/clavier", input.usb_hid_epm_enabled_count),
-            detail: "EnhancedPowerManagementEnabled=1 peut causer des micro-coupures ou délais de réveil sur les dongles sans fil et claviers/souris gaming.".into(),
+            title: "Souris et clavier peuvent s'endormir".into(),
+            detail: format!("Windows coupe parfois l'USB pour économiser l'énergie. Appareils concernés : {}.", input.usb_hid_epm_enabled_count),
             action_id: Some("fix_usb_epm_off".into()),
-            action_label: Some("Désactiver la veille USB".into()),
+            action_label: Some("Les garder éveillés".into()),
             reversible: true,
             warranty_safe: true,
         });
@@ -263,10 +260,10 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
             id: "mouse_accel".into(),
             category: "usb".into(),
             severity: Severity::Info,
-            title: "Accélération souris Windows (« Améliorer la précision du pointeur ») active".into(),
-            detail: "La désactiver assure un déplacement 1:1 constant dans les jeux FPS.".into(),
+            title: "Windows accélère votre souris".into(),
+            detail: "Sans accélération, le même geste donne toujours le même déplacement.".into(),
             action_id: Some("fix_mouse_accel_off".into()),
-            action_label: Some("Désactiver l'accélération".into()),
+            action_label: Some("Désactiver".into()),
             reversible: true,
             warranty_safe: true,
         });
@@ -281,10 +278,10 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                     id: "thermal_gpu_hotspot".into(),
                     category: "thermal".into(),
                     severity: Severity::Critical,
-                    title: format!("GPU {} : Hotspot élevé ({:.0} °C, delta Edge/Hotspot {:.0} °C)", t.gpu_name, hot, delta),
-                    detail: "Un delta Edge/Hotspot > 35–40 °C indique une dissipation thermique limite (pâte/PTM d'usine ou ventilation). Un sous-voltage + légère baisse de limite de puissance (Palier 2) réduit fortement ce pic.".into(),
+                    title: format!("Carte graphique très chaude ({hot:.0} °C)"),
+                    detail: format!("{} : {:.0} °C d'écart entre le point le plus chaud et le reste. Vérifiez la ventilation, ou baissez un peu la puissance.", t.gpu_name, delta),
                     action_id: Some("open_tier2_gpu".into()),
-                    action_label: Some("Optimiser le GPU (Palier 2)".into()),
+                    action_label: Some("Baisser la chaleur".into()),
                     reversible: true,
                     warranty_safe: true,
                 });
@@ -293,10 +290,10 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                     id: "thermal_gpu_warm".into(),
                     category: "thermal".into(),
                     severity: Severity::Warn,
-                    title: format!("GPU {} : Hotspot chaud ({:.0} °C, delta {:.0} °C)", t.gpu_name, hot, delta),
-                    detail: "Encore sous le seuil critique, mais un profil Équilibré ou Silence-Éco réduirait température et bruit.".into(),
+                    title: format!("Carte graphique chaude ({hot:.0} °C)"),
+                    detail: format!("{} : pas d'alerte, mais un réglage plus doux ferait moins de chaleur et de bruit.", t.gpu_name),
                     action_id: Some("open_tier2_gpu".into()),
-                    action_label: Some("Voir les profils GPU".into()),
+                    action_label: Some("Voir les réglages".into()),
                     reversible: true,
                     warranty_safe: true,
                 });
@@ -308,8 +305,8 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                     id: "thermal_gpu_vram".into(),
                     category: "thermal".into(),
                     severity: Severity::Critical,
-                    title: format!("Température VRAM critique ({vram:.0} °C)"),
-                    detail: "Vérifiez la ventilation du boîtier et évitez tout overclock VRAM.".into(),
+                    title: format!("Mémoire de la carte graphique trop chaude ({vram:.0} °C)"),
+                    detail: "Vérifiez la ventilation du boîtier et retirez tout overclocking de cette mémoire.".into(),
                     action_id: None,
                     action_label: None,
                     reversible: true,
@@ -324,7 +321,7 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                     category: "thermal".into(),
                     severity: Severity::Warn,
                     title: format!("Processeur très chaud ({cpu:.0} °C)"),
-                    detail: "Proche de TjMax. Vérifiez le refroidissement ou abaissez la puissance/tension (Palier 3).".into(),
+                    detail: "Il approche de sa limite. Vérifiez son refroidissement, ou baissez sa puissance dans « Aller plus loin ».".into(),
                     action_id: None,
                     action_label: None,
                     reversible: true,
@@ -338,8 +335,8 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
                     id: "thermal_ssd_hot".into(),
                     category: "thermal".into(),
                     severity: Severity::Warn,
-                    title: format!("SSD {ssd_name} chaud ({ssd_c:.0} °C)"),
-                    detail: "Au-delà de 70 °C, un SSD NVMe peut limiter ses débits (thermal throttling). Vérifiez le dissipateur M.2.".into(),
+                    title: format!("Disque {ssd_name} chaud ({ssd_c:.0} °C)"),
+                    detail: "Au-delà de 70 °C, un disque peut ralentir. Vérifiez qu'il est bien ventilé.".into(),
                     action_id: None,
                     action_label: None,
                     reversible: true,
@@ -356,8 +353,8 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
             id: "stability_eventlog_err".into(),
             category: "stability".into(),
             severity: Severity::Warn,
-            title: "Lecture du Journal des événements Windows incomplète".into(),
-            detail: st.eventlog_error.clone().unwrap_or_else(|| "Journal inaccessible (mode fail-closed).".into()),
+            title: "Le journal de Windows n'a pas pu être lu en entier".into(),
+            detail: st.eventlog_error.clone().unwrap_or_else(|| "Impossible de vérifier les plantages récents.".into()),
             action_id: None,
             action_label: None,
             reversible: true,
@@ -373,13 +370,11 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
             id: "stability_incidents".into(),
             category: "stability".into(),
             severity: sev,
-            title: format!(
-                "Incidents de stabilité (90 j) : {} KP41, {} WHEA, {} TDR Display 4101",
-                st.kp41_count_90d, st.whea_count_90d, st.display_4101_count_90d
-            ),
+            title: "Plantages récents du PC (90 jours)".into(),
             detail: format!(
-                "Également relevé : {} rapport(s) WER LiveKernelEvent uniques et {} vidage(s) WATCHDOG. Stabilisez d'abord votre matériel avant tout réglage agressif.",
-                st.unique_wer_live_kernel_count, st.watchdog_dumps_count
+                "Arrêts brutaux : {}. Erreurs matérielles : {}. Blocages de la carte graphique : {}. Autres traces : {}. Réglez ces plantages avant d'aller plus loin.",
+                st.kp41_count_90d, st.whea_count_90d, st.display_4101_count_90d,
+                st.unique_wer_live_kernel_count + st.watchdog_dumps_count
             ),
             action_id: None,
             action_label: None,
@@ -391,10 +386,10 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
             id: "stability_clean".into(),
             category: "stability".into(),
             severity: Severity::Ok,
-            title: "Historique stabilité Windows sain (0 WHEA, 0 KP41, 0 TDR Display 4101)".into(),
+            title: "Aucun plantage matériel depuis 90 jours".into(),
             detail: format!(
-                "Rapports WER LiveKernelEvent historiques uniques : {} ; vidages WATCHDOG : {}.",
-                st.unique_wer_live_kernel_count, st.watchdog_dumps_count
+                "Autres traces plus anciennes : {}.",
+                st.unique_wer_live_kernel_count + st.watchdog_dumps_count
             ),
             action_id: None,
             action_label: None,
@@ -409,8 +404,8 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
             id: "coexistence_external_tuning".into(),
             category: "security".into(),
             severity: Severity::Warn,
-            title: format!("Autre profil persistant détecté ({})", input.external_tuning_conflicts.join(", ")),
-            detail: "Des tâches planifiées d'optimisation externes sont actives au démarrage/logon. La persistance PeriphHub doit rester désactivée tant que cet autre profil est actif pour éviter deux écritures SMU/GPU concurrentes.".into(),
+            title: format!("Un autre logiciel règle déjà ce PC ({})", input.external_tuning_conflicts.join(", ")),
+            detail: "Il agit au démarrage de Windows. Ne gardez pas les réglages de PeriphHub au démarrage tant qu'il est actif : ils se contrediraient.".into(),
             action_id: None,
             action_label: None,
             reversible: true,
@@ -429,9 +424,9 @@ pub fn analyze_diagnostics(input: &DiagInput) -> DiagReport {
     let score = 100u32.saturating_sub(penalty);
 
     let summary = if warnings_count == 0 {
-        "Configuration saine : aucun goulot d'étranglement gratuit détecté.".into()
+        "Rien à améliorer.".into()
     } else {
-        format!("{warnings_count} point(s) d'attention détecté(s), dont {free_gains_count} gain(s) gratuit(s) réversible(s).")
+        format!("{free_gains_count} amélioration(s) possible(s), {warnings_count} point(s) à voir.")
     };
 
     DiagReport {

@@ -53,15 +53,16 @@ function createMiniDom() {
 
 function loadTuneEnv(invokeImpl) {
   const { h, $ } = createMiniDom();
-  const toasts = [];
+  const toasts = [], timers = [];
   const ctx = {
     h,
     $,
     document: { querySelector: () => null },
     setStatus: () => {},
     toast: (msg, kind = 'ok') => toasts.push({ msg, kind }),
+    LANG: 'fr',
     nativeInvoke: invokeImpl,
-    setInterval: () => 42,
+    setInterval: fn => { timers.push(fn); return 42; },
     clearInterval: () => {},
     console,
     Math,
@@ -74,7 +75,7 @@ function loadTuneEnv(invokeImpl) {
   ctx.globalThis = ctx;
   const code = fs.readFileSync(path.resolve('ui/js/tune.js'), 'utf8');
   vm.runInNewContext(code, ctx, { filename: 'ui/js/tune.js' });
-  return { api: ctx.__tuneTest, $, toasts };
+  return { api: ctx.__tuneTest, $, toasts, timers, ctx };
 }
 
 function collectText(el) {
@@ -201,7 +202,7 @@ test('Optimisation : bandeau Watchdog affiché + badge ! quand un profil est dé
   assert.equal($('tuneBadge').hidden, false);
   assert.equal($('tuneBadge').textContent, '!');
   const alertText = collectText($('tuneAlerts'));
-  assert.match(alertText, /Watchdog anti-boucle activé \(GPU\)/);
+  assert.match(alertText, /Réglage retiré par sécurité \(carte graphique\)/);
   assert.match(alertText, /pilote GPU changé/);
 });
 
@@ -248,4 +249,21 @@ test('Optimisation : détection qualification matériel (RTX / Intel / Zen 4) et
   assert.equal(q2.needed, false);
   assert.equal(q2.hasSoftGpuTest, false);
   assert.equal(q2.hasSoftCpuTest, false);
+});
+
+test('Optimisation : aucune mesure répétée quand la fenêtre est cachée ou sur la page simple', async () => {
+  const calls = [];
+  const { api, timers, ctx } = loadTuneEnv(async cmd => { calls.push(cmd); return null; });
+  ctx.document.hidden = false;
+  api.tuneUi.tier = 1;
+  api.tuneStartPolling();
+  await timers.at(-1)();
+  assert.deepEqual(calls, []);
+  api.tuneUi.tier = 2;
+  ctx.document.hidden = true;
+  await timers.at(-1)();
+  assert.deepEqual(calls, []);
+  ctx.document.hidden = false;
+  await timers.at(-1)();
+  assert.ok(calls.includes('tune_gpu_metrics'));
 });
