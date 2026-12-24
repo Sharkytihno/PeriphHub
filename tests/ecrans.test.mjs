@@ -24,11 +24,13 @@ test('Accessibilité : un titre principal, et des couleurs lisibles en thème cl
 
 test('Catalogue : les appareils des testeurs sont reconnus sans être annoncés réglables', () => {
   const list = JSON.parse(read('data/devices.json'));
+  // Lu aussi par le programme (vendors.rs) : un champ vide (null) y arrête l'analyse du PC au lancement
+  for (const d of list) for (const [k, v] of Object.entries(d)) assert.ok(k === 'missing' ? Array.isArray(v) : typeof v === 'string', `${d.vid}:${d.pid} ${k}`);
   for (const [vid, pid, kind] of [['258A', '0222', 'clavier'], ['03F0', '0B92', 'casque'], ['1B1C', '1B40', 'clavier']]) {
     const d = list.filter(x => x.vid === vid && x.pid === pid && x.kind === kind);
     assert.equal(d.length, 1, `${vid}:${pid}`);
     assert.equal(d[0].status, 'known');
-    assert.equal(d[0].plugin, null);
+    assert.ok(!d[0].plugin);
   }
 });
 

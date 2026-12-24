@@ -34,7 +34,8 @@ function Measure-App([string]$Nom) {
   Write-Host "MESURE $ligne"; Add-Content "$Sortie/mesures.txt" $ligne -Encoding utf8
 }
 Add-Type -Namespace Ph -Name Win -MemberDefinition '
-  [DllImport("user32.dll")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h);
   [DllImport("user32.dll")] public static extern bool PrintWindow(System.IntPtr h, System.IntPtr dc, uint f);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr h, out RECT r);
   public struct RECT { public int L, T, R, B; }'
@@ -46,7 +47,8 @@ function Save-Window([IntPtr]$H, [string]$Fichier) {
   $bmp.Save((Join-Path (Resolve-Path $Sortie) $Fichier)); $g.Dispose(); $bmp.Dispose()
 }
 function Get-Link([string]$P) { if (Test-Path $P) { (New-Object -ComObject WScript.Shell).CreateShortcut($P).TargetPath } }
-function Get-Main { Get-Process periphhub -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
+# La vraie fenêtre, par son titre (PeriphHub garde aussi une petite fenêtre technique)
+function Get-Main { $h = [Ph.Win]::FindWindow([NullString]::Value, 'PeriphHub'); if ($h -ne 0 -and [Ph.Win]::IsWindowVisible($h)) { $h } }
 
 $vieux = "$env:LOCALAPPDATA\PeriphHub"; $neuf = "$env:ProgramFiles\PeriphHub"
 $cleU = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PeriphHub'
@@ -81,7 +83,7 @@ Test-Point (-not (Test-Path "$vieux\erreurs.log")) 'aucune erreur interne'
 Write-Host '--- 4. Légèreté'
 Start-Sleep 15
 $w = Get-Main
-Save-Window $w.MainWindowHandle 'fenetre.png'
+Save-Window $w 'fenetre.png'
 Measure-App 'Fenêtre ouverte'
 Get-Process periphhub, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 3
@@ -93,14 +95,15 @@ Measure-App 'Fenêtre fermée'
 Write-Host '--- 5. WebView2 ne répond pas'
 Get-Process periphhub, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 3
-$env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = 'C:\nulle-part'
+$wv = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+Rename-Item $wv 'Application-ecartee'
 Start-Process "$neuf\periphhub.exe" '--background'
 $lignes = { @(Get-Content "$vieux\erreurs.log" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'ouverture' }).Count }
 Test-Point (Wait-Until { (& $lignes) -ge 4 } 60) '1 essai puis 3 relances, notés'
 Start-Sleep 6
 Test-Point ((& $lignes) -eq 4 -and -not (Get-Process periphhub -ErrorAction SilentlyContinue)) 'puis arrêt net'
 Get-Content "$vieux\erreurs.log" -Encoding utf8 -ErrorAction SilentlyContinue
-Remove-Item Env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER
+Rename-Item "$(Split-Path $wv)\Application-ecartee" 'Application'
 
 Write-Host '--- 6. Désinstallation'
 Start-Process "$neuf\uninstall.exe" '/S' -Wait

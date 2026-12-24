@@ -173,6 +173,14 @@ pub fn system_process(name: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// Lus au lancement : un fichier de données illisible bloque l'analyse du PC
+    #[test]
+    fn fiches_des_appareils_lisibles() {
+        let list = support();
+        assert!(list.len() > 100);
+        assert!(list.iter().any(|d| d.vid == "258A" && d.pid == "0222" && d.status == "known" && d.plugin.is_empty()));
+    }
+
     #[test]
     fn protections_reconnues_par_nom_ou_chemin() {
         for t in [

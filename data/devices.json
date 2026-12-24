@@ -2418,23 +2418,20 @@
     "pid": "0222",
     "name": "R98 Pro",
     "kind": "clavier",
-    "status": "known",
-    "plugin": null
+    "status": "known"
   },
   {
     "vid": "03F0",
     "pid": "0B92",
     "name": "HyperX Virtual Surround Sound (adaptateur USB)",
     "kind": "casque",
-    "status": "known",
-    "plugin": null
+    "status": "known"
   },
   {
     "vid": "1B1C",
     "pid": "1B40",
     "name": "Corsair K63",
     "kind": "clavier",
-    "status": "known",
-    "plugin": null
+    "status": "known"
   }
 ]
