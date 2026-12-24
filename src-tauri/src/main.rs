@@ -14,6 +14,8 @@ mod headset;
 mod hid;
 mod input;
 mod notify;
+mod oldcopy;
+mod opening;
 mod openrgb;
 mod openrgb_off;
 mod openrgb_service;
@@ -654,6 +656,7 @@ fn main() {
     }
     // Erreurs internes notées dans %LOCALAPPDATA%\PeriphHub\erreurs.log (jointes au diagnostic)
     system::install_crash_log();
+    opening::wait_if_retry();
     std::thread::spawn(update::cleanup_old);
     let hidden = background::launched_hidden();
     tauri::Builder::default()
@@ -668,6 +671,9 @@ fn main() {
         .setup(move |app| {
             use tauri::Manager;
             let h = app.handle();
+            opening::main_window(h, hidden);
+            // Ancien exemplaire installé dans le compte (avant la 2.3.0) : retiré par celui-ci
+            std::thread::spawn(oldcopy::retire);
             if let Err(e) = background::tray(h) {
                 eprintln!("[PeriphHub] zone de notification indisponible : {e}");
             }
