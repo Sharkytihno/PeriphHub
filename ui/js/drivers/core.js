@@ -48,6 +48,7 @@ const winOk = s => uacPrompt() ? s : s.replace(/ \(une (validation|autorisation)
 
 let drvScanning = false;
 const drvErrors = new Map(); // « VID:PID » → derniers échecs de pilotes (pour les signalements)
+const drvTrying = new Set(); // « VID:PID » dont les pilotes sont en cours d'essai : pas encore un échec
 const drvRetry = new Map();  // « VID:PID » → { n essais ratés, at : prochain essai } (appareils muets)
 
 // ---------- Signalement : diagnostic technique, sans numéro de série ni chemin ----------
@@ -318,6 +319,7 @@ async function driversScan() {
       }
       group.forEach(d => drvBusy.add(d.info?.path));
       drvErrors.delete(id);
+      drvTrying.add(id);
       let ok = false, waiting = false;
       for (const drv of candidates) {
         const t0 = Date.now();
@@ -341,6 +343,7 @@ async function driversScan() {
           if (e.waiting) { waiting = true; break; }
         }
       }
+      drvTrying.delete(id);
       if (ok || waiting) { drvRetry.delete(id); continue; }
       // Aucun pilote n'a eu de réponse : souvent un appareil sans fil éteint ou en veille.
       // Nouvel essai plus tard (1 min, puis de plus en plus espacé, au plus toutes les 10 min)
@@ -349,6 +352,7 @@ async function driversScan() {
       group.forEach(d => drvBusy.delete(d.info?.path));
     }
   } finally {
+    drvTrying.clear();
     drvScanning = false;
   }
 }

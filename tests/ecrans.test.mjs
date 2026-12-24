@@ -31,3 +31,14 @@ test('Catalogue : les appareils des testeurs sont reconnus sans être annoncés 
     assert.equal(d[0].plugin, null);
   }
 });
+
+test('Accueil : pas d’échec affiché tant qu’un autre pilote est à l’essai', () => {
+  const line = read('ui/js/shell.js').split('\n').find(l => l.startsWith('const lastDeviceError'));
+  const drvTrying = new Set(['046D:C547']), drvErrors = new Map([['046D:C547', ['openmouse : aucune réponse']]]);
+  const last = vm.runInNewContext(line + '; lastDeviceError', { drvTrying, drvErrors, deviceId: d => d.id });
+  assert.equal(last({ id: '046D:C547' }), undefined);
+  drvTrying.clear();
+  assert.equal(last({ id: '046D:C547' }), 'openmouse : aucune réponse');
+  const loop = read('ui/js/drivers/core.js');
+  assert.ok(loop.indexOf('drvTrying.add(id)') < loop.indexOf('await drv.connect(') && loop.indexOf('await drv.connect(') < loop.indexOf('drvTrying.delete(id)'));
+});

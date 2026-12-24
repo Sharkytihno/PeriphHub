@@ -339,7 +339,8 @@ function orgbTool() {
 function diagStandard(d) { return d.status === 'unknown' && d.vendor_page === false; }
 
 const deviceId = d => (d.vid + ':' + d.pid).toUpperCase();
-const lastDeviceError = d => drvErrors.get(deviceId(d))?.at(-1);
+// Rien tant que d'autres pilotes sont encore à l'essai : « Connexion impossible » s'affichait avant la fin
+const lastDeviceError = d => (drvTrying.has(deviceId(d)) ? undefined : drvErrors.get(deviceId(d))?.at(-1));
 const awaitingDriver = d => ['experimental', 'supported', 'partial'].includes(d.status);
 
 const DEV_ASLEEP = /récepteur trouvé, aucun appareil allumé|\ben veille\b|\basleep\b|out of range|\bis (?:off|sleeping)\b/i;
