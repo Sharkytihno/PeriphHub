@@ -44,3 +44,15 @@ test('Accueil : pas d’échec affiché tant qu’un autre pilote est à l’ess
   const loop = read('ui/js/drivers/core.js');
   assert.ok(loop.indexOf('drvTrying.add(id)') < loop.indexOf('await drv.connect(') && loop.indexOf('await drv.connect(') < loop.indexOf('drvTrying.delete(id)'));
 });
+
+test('Accueil : « Connexion en cours » s’arrête quand aucun pilote ne répond', () => {
+  const src = read('ui/js/shell.js');
+  const code = src.slice(src.indexOf('const joinSince'), src.indexOf('\n}', src.indexOf('function joiningDriver')) + 2);
+  const drvTrying = new Set();
+  const joining = vm.runInNewContext(code + '; joiningDriver', { drvTrying, deviceId: d => d.id, awaitingDriver: () => true, lastDeviceError: d => d.error });
+  assert.equal(joining({ id: 'A' }, 1000), true);
+  assert.equal(joining({ id: 'A', error: 'aucune réponse' }, 2000), false);
+  assert.equal(joining({ id: 'A' }, 30000), false);
+  drvTrying.add('A');
+  assert.equal(joining({ id: 'A' }, 30000), true);
+});

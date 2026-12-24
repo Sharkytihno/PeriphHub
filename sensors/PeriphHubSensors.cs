@@ -601,7 +601,7 @@ public static class Fans
         try
         {
             Protect(Path.GetDirectoryName(File));
-                // Fichier neuf à chaque enregistrement
+            // Fichier neuf à chaque enregistrement
             if (System.IO.File.Exists(File)) System.IO.File.Delete(File);
             System.IO.File.WriteAllText(File, "{\"asusMode\":" + AsusMode + ",\"fans\":" + CfgJson() + "}", new UTF8Encoding(false));
         }

@@ -342,6 +342,14 @@ const deviceId = d => (d.vid + ':' + d.pid).toUpperCase();
 // Rien tant que d'autres pilotes sont encore à l'essai : « Connexion impossible » s'affichait avant la fin
 const lastDeviceError = d => (drvTrying.has(deviceId(d)) ? undefined : drvErrors.get(deviceId(d))?.at(-1));
 const awaitingDriver = d => ['experimental', 'supported', 'partial'].includes(d.status);
+// « Connexion en cours » : le temps des premiers essais seulement. Sans réponse ni échec (appareil que Windows
+// ne laisse pas ouvrir), il rejoint la liste des autres appareils au lieu de tourner sans fin
+const joinSince = new Map();
+function joiningDriver(d, now = Date.now()) {
+  const id = deviceId(d);
+  if (!joinSince.has(id)) joinSince.set(id, now);
+  return awaitingDriver(d) && !lastDeviceError(d) && (drvTrying.has(id) || now - joinSince.get(id) < 20000);
+}
 
 const DEV_ASLEEP = /récepteur trouvé, aucun appareil allumé|\ben veille\b|\basleep\b|out of range|\bis (?:off|sleeping)\b/i;
 const DEV_SILENT = /ne répond pas|aucune réponse|délai .*expiré|timeout|timed out|\bno (?:answer|response|reply)\b|did not (?:answer|respond|reply)|not responding/i;
@@ -492,7 +500,7 @@ function refreshHome() {
 
   const tiles = deviceTiles();
   // Aucun appareil prêt : ceux qu'un pilote est en train de joindre sont annoncés comme tels, pas comme un échec
-  const joining = tiles.length ? [] : others.filter(d => awaitingDriver(d) && !lastDeviceError(d));
+  const joining = tiles.length ? [] : others.filter(d => joiningDriver(d));
   renderInventory(others.filter(d => !joining.includes(d)));
   const live = [mouse, kb, hs, rgb].filter(Boolean).length + drvDevices().length;
   sub('homeLead', live ? plural(live, 'appareil disponible', 'appareils disponibles') : 'Vos appareils et votre PC, en un coup d’œil.');
