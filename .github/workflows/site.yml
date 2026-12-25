@@ -1,0 +1,33 @@
+name: Site
+
+# Site de présentation (site/) publié sur GitHub Pages à la main, depuis master, après chaque version :
+# gh workflow run site.yml
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  publier:
+    if: github.repository == 'Sharkytihno/PeriphHub'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          cp -r site _site
+          mkdir -p _site/img
+          cp docs/screenshots/*.png _site/img/
+          cp assets/logo.svg _site/
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

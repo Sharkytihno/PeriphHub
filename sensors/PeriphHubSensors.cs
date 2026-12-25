@@ -298,6 +298,7 @@ public class SensorsService : ServiceBase
                     string answer;
                     try
                     {
+                        Caller.Check(p);
                         string line = Encoding.UTF8.GetString(buf.ToArray()).Trim();
                         lock (Fans.Sync) answer = Fans.Command(line);
                     }
@@ -316,6 +317,66 @@ public class SensorsService : ServiceBase
                 Thread.Sleep(200);
             }
         }
+    }
+}
+
+// Qui parle au canal des commandes ? Seul PeriphHub installé (dossier réservé aux administrateurs) règle
+// les ventilateurs ; la lecture des températures, elle, reste ouverte.
+public static class Caller
+{
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetNamedPipeClientProcessId(IntPtr pipe, out uint pid);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool QueryFullProcessImageName(IntPtr h, uint flags, StringBuilder name, ref uint size);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr h);
+
+    const uint QUERY_LIMITED = 0x1000;
+
+    public static void Check(NamedPipeServerStream p)
+    {
+        string exe = null;
+        uint pid;
+        if (GetNamedPipeClientProcessId(p.SafePipeHandle.DangerousGetHandle(), out pid) && pid != 0)
+        {
+            IntPtr h = OpenProcess(QUERY_LIMITED, false, pid);
+            if (h != IntPtr.Zero)
+            {
+                var sb = new StringBuilder(1024);
+                uint n = (uint)sb.Capacity;
+                if (QueryFullProcessImageName(h, 0, sb, ref n)) exe = sb.ToString();
+                CloseHandle(h);
+            }
+        }
+        if (!Trusted(exe, Installed()))
+            throw new UnauthorizedAccessException("commande refusée : elle ne vient pas de PeriphHub installé sur ce PC");
+    }
+
+    // Program Files, et le dossier noté par l'installeur (HKLM : modifiable seulement par un administrateur)
+    static string[] Installed()
+    {
+        var l = new List<string>();
+        l.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PeriphHub"));
+        try
+        {
+            using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\PeriphHub"))
+            {
+                string v = k == null ? null : k.GetValue("InstallLocation") as string;
+                if (!string.IsNullOrEmpty(v)) l.Add(v.Trim().Trim('"'));
+            }
+        }
+        catch { }
+        return l.ToArray();
+    }
+
+    public static bool Trusted(string exe, string[] dirs)
+    {
+        if (string.IsNullOrEmpty(exe) || exe.Contains("..")) return false;
+        foreach (string d in dirs)
+            if (d.Length > 3 && string.Equals(exe, d.TrimEnd('\\') + "\\periphhub.exe", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 }
 
@@ -496,6 +557,7 @@ public static class Fans
 
     public static void Load()
     {
+        try { Protect(Path.GetDirectoryName(File)); } catch { }
         try
         {
             if (!System.IO.File.Exists(File)) return;
@@ -515,11 +577,32 @@ public static class Fans
         catch { }
     }
 
+    // Dossier écrit seulement par le service et les administrateurs, lisible par tous
+    public static void Protect(string dir)
+    {
+        if (Directory.Exists(dir) && (System.IO.File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+            Directory.Delete(dir, false); // un lien vers ailleurs : seul le lien est retiré
+        Directory.CreateDirectory(dir);
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        var ds = new DirectorySecurity();
+        ds.SetAccessRuleProtection(true, false);
+        ds.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+        ds.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+        ds.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
+        ds.SetOwner(admins);
+        Directory.SetAccessControl(dir, ds);
+    }
+
     static void Save()
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(File));
+            Protect(Path.GetDirectoryName(File));
+            // Fichier neuf à chaque enregistrement
+            if (System.IO.File.Exists(File)) System.IO.File.Delete(File);
             System.IO.File.WriteAllText(File, "{\"asusMode\":" + AsusMode + ",\"fans\":" + CfgJson() + "}", new UTF8Encoding(false));
         }
         catch { }
@@ -916,6 +999,11 @@ public static class Fans
         byte[] b = AsusCurve(f, null);
         ok(b[8] == MIN_CPU && b[15] >= 80 && b[13] >= 50, "garde-fous ASUS");
         ok(Critical("CPU Fan") && Critical("Pump") && !Critical("System Fan #2"), "ventilateurs critiques");
+        string[] dirs = { @"C:\Program Files\PeriphHub" };
+        ok(Caller.Trusted(@"c:\program files\periphhub\PeriphHub.exe", dirs), "PeriphHub installé accepté");
+        ok(!Caller.Trusted(@"C:\Users\x\AppData\Local\PeriphHub\periphhub.exe", dirs), "copie d'un compte refusée");
+        ok(!Caller.Trusted(@"C:\Program Files\PeriphHub\..\X\periphhub.exe", dirs), "chemin détourné refusé");
+        ok(!Caller.Trusted(@"C:\Windows\System32\cmd.exe", dirs) && !Caller.Trusted(null, dirs), "autre programme refusé");
         Console.WriteLine(bad == 0 ? "selftest ok" : bad + " échec(s)");
         return bad == 0 ? 0 : 1;
     }

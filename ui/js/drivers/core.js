@@ -48,6 +48,7 @@ const winOk = s => uacPrompt() ? s : s.replace(/ \(une (validation|autorisation)
 
 let drvScanning = false;
 const drvErrors = new Map(); // « VID:PID » → derniers échecs de pilotes (pour les signalements)
+const drvTrying = new Set(); // « VID:PID » dont les pilotes sont en cours d'essai : pas encore un échec
 const drvRetry = new Map();  // « VID:PID » → { n essais ratés, at : prochain essai } (appareils muets)
 
 // ---------- Signalement : diagnostic technique, sans numéro de série ni chemin ----------
@@ -318,6 +319,7 @@ async function driversScan() {
       }
       group.forEach(d => drvBusy.add(d.info?.path));
       drvErrors.delete(id);
+      drvTrying.add(id);
       let ok = false, waiting = false;
       for (const drv of candidates) {
         const t0 = Date.now();
@@ -341,6 +343,7 @@ async function driversScan() {
           if (e.waiting) { waiting = true; break; }
         }
       }
+      drvTrying.delete(id);
       if (ok || waiting) { drvRetry.delete(id); continue; }
       // Aucun pilote n'a eu de réponse : souvent un appareil sans fil éteint ou en veille.
       // Nouvel essai plus tard (1 min, puis de plus en plus espacé, au plus toutes les 10 min)
@@ -349,6 +352,7 @@ async function driversScan() {
       group.forEach(d => drvBusy.delete(d.info?.path));
     }
   } finally {
+    drvTrying.clear();
     drvScanning = false;
   }
 }
@@ -498,6 +502,9 @@ async function drvRestore(inst) {
 const SWATCHES = ['#ff2a2a', '#ff7a00', '#ffd400', '#2bff4f', '#00e5ff', '#2a5bff', '#a020ff', '#ff3ccf', '#ffffff'];
 const LIGHT_LABEL = { off: 'Éteint', static: 'Fixe', spectrum: 'Cycle de couleurs', breathing: 'Respiration' };
 
+// « De 400 à 3200 DPI, par pas de 50 » ; sans pas quand la souris n'accepte que certaines valeurs
+const dpiRange = d => `De ${d.min} à ${d.max} DPI` + (d.step > 0 ? `, par pas de ${d.step}.` : '.');
+
 function drvRender(inst) {
   if (inst.embed) return inst.embed(); // réglages intégrés à la page d'un autre appareil (son d'un casque HID)
   const sec = $(inst.key);
@@ -516,7 +523,7 @@ function drvRender(inst) {
       h('div', { class: 'row-inline' }, ...(d.presets || []).filter(p => p >= d.min && p <= d.max).map(p =>
         h('button', { class: 'mini ' + (p === s.dpi ? '' : 'ghost'), onclick: () => p !== s.dpi && drvSet(inst, `${p} DPI`, 'dpi', p) }, String(p)))),
       slider(d.min, d.max, d.step, s.dpi, ' DPI', selectDpi),
-      h('div', { class: 'muted small' }, `De ${d.min} à ${d.max} DPI, par pas de ${d.step}.`)));
+      h('div', { class: 'muted small' }, dpiRange(d))));
   }
   if (c.rate?.length && s.rate) {
     rows.push(field('Fréquence d’interrogation',

@@ -156,10 +156,13 @@ function sensIntro() {
   if (i.module === false) return h('div', { class: 'card' }, 'Le module capteurs manque dans cette version de PeriphHub. Réinstallez la dernière version.');
   return h('div', { class: 'card sintro' },
     h('strong', {}, 'Voir les températures de votre PC'),
-    h('p', { class: 'muted' }, 'Processeur, carte mère (sondes et ventilateurs), carte graphique et disques, avec la consommation électrique en direct. Windows réserve ces capteurs aux administrateurs : '
-      + 'PeriphHub installe une fois pour toutes un petit service (LibreHardwareMonitor et le pilote signé PawnIO). '
-      + 'Il ne démarre que quand cette page est ouverte et s’arrête tout seul ensuite. Il ne change rien tant que vous ne réglez pas vous-même un ventilateur.'),
-    h('button', { class: 'lg', disabled: sensBusy, onclick: () => sensAdmin('install') }, sensBusy ? 'Installation…' : winOk('Activer (une validation Windows)')));
+    h('p', { class: 'muted' }, 'Voyez la chaleur et la vitesse des ventilateurs en direct. Windows vous demandera une autorisation, une seule fois.'),
+    h('button', { class: 'lg', disabled: sensBusy, onclick: () => sensAdmin('install') }, sensBusy ? 'Installation…' : 'Activer'),
+    h('details', { class: 'compact-more' }, h('summary', {}, 'Ce qui sera installé sur votre PC'),
+      h('ul', {},
+        h('li', {}, 'Un service Windows (PeriphHubSensors). Il s’arrête tout seul quand personne ne regarde les températures, sauf si vous réglez un ventilateur.'),
+        h('li', {}, 'Le pilote signé PawnIO, nécessaire pour lire les capteurs de la carte mère et du processeur.')),
+      h('p', { class: 'muted small' }, 'Aucun ventilateur ne change tant que vous n’y touchez pas. Le service se retire en bas de cette page.')));
 }
 
 function renderTempsHeader(v) {

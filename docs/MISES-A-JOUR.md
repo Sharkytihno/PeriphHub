@@ -55,6 +55,12 @@ Le code : `src-tauri/src/update.rs`, `ui/js/shell.js` (section « Mises à jour 
    Résultat attendu : « found no threats ». Sinon, ne pas publier : voir [SECURITE.md](SECURITE.md).
 5. Publier le brouillon : `gh release edit vX.Y.Z --repo Sharkytihno/PeriphHub --draft=false --latest`.
    Dès cet instant, toutes les installations la proposent.
+6. Mettre à jour le site : `gh workflow run site.yml --repo Sharkytihno/PeriphHub` (dossier `site/`, GitHub Pages).
+7. winget (facultatif) : `powershell -File scripts/winget.ps1 -Version X.Y.Z` prépare les fichiers, puis les vérifier
+   avec `winget validate` et les proposer à la main dans [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs).
+
+Avant le tag, `.github/workflows/essai-installation.yml` (branches `version-*`) installe l'ancienne version puis la
+nouvelle sur un Windows jetable et vérifie qu'il n'en reste qu'une, qu'elle s'ouvre et qu'elle garde les données.
 
 ## La clé de signature
 

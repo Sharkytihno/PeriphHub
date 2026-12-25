@@ -3,7 +3,24 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.5.0
+
+- **Un seul PeriphHub** : si une ancienne version installée dans votre compte restait à côté de la nouvelle, elle est retirée toute seule. Vos réglages, vos raccourcis et le démarrage avec Windows sont conservés.
+- **Optimisation plus simple** : une liste d'améliorations expliquées en une phrase, un bouton pour chacune, et « Tout annuler ». Les réglages de la carte graphique et du processeur sont dans « Aller plus loin ».
+- **Ventilateurs** : vitesse fixe ou courbe pour le processeur, le boîtier et les cartes graphiques AMD récentes, profils en un clic, et un bouton pour tester chaque ventilateur. Si vous utilisez déjà cette page, elle vous proposera de mettre à jour son service.
+- **Accueil, Allègement et Températures plus courts** : l'essentiel d'abord, les détails à la demande.
+- **Anglais complet** dans toute l'application.
+- **Ouverture plus fiable** : si Windows tarde à répondre au démarrage, PeriphHub réessaie au lieu de se fermer sans rien dire.
+- « Connexion impossible » ne s'affiche plus pendant que PeriphHub essaie encore de joindre l'appareil.
+- PeriphHub travaille moins quand sa fenêtre est fermée.
+- Trois appareils de plus sont reconnus (pas encore réglables) : R98 Pro, HyperX Virtual Surround Sound, Corsair K63.
+- Services Windows renforcés et composants mis à jour.
+
+*In English: leftover older copies are removed automatically (settings and shortcuts are kept). Optimization is now a simple list, one sentence and one button each, with Undo everything. Fan control for CPU, case and recent AMD graphics cards. Shorter Home, Slimming and Temperatures pages. Full English interface. More reliable startup when Windows is slow. Less work when the window is closed. Stronger Windows services and updated components.*
+
 ## 2.4.1
+
+*Version non publiée : son contenu est dans la 2.5.0.*
 
 - **Allègement simplifié et plus lisible** :
   - Corrige le bug visuel de double encadré sur le bloc repliable *« Comment fonctionne l'allègement ? »* (et harmonise tous les blocs repliables `.compact-more` de l'application).
@@ -13,6 +30,8 @@ Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette vers
 *In English: Streamlined Slimming page with cleaner vendor cards (separating active vs already-clean software, compact impact summary, direct Slim All button in hero) and fixed double-border visual bug on the collapsible “How does slimming work?” block.*
 
 ## 2.4.0
+
+*Version non publiée : son contenu est dans la 2.5.0.*
 
 - **Pilotage complet et fiable de tous les ventilateurs (CPU, boîtier et GPU AMD RDNA 2/3/4)** :
   - **Nouveau backend natif AMD ADLX 1.5 (`amdadlx64.dll`)** : prend en charge le pilotage réel des ventilateurs GPU AMD (dont les RX 9070 / 9070 XT où l'ancienne API ADL de LibreHardwareMonitor ne fonctionnait pas), avec vitesse fixe, courbe matérielle 5 points, interrupteur **Zero RPM**, relecture matérielle vérifiée, supervision après veille/dérive Adrenalin et retour d'origine des ventilateurs seuls (sans toucher à l'undervolt ni à la limite de puissance).

@@ -63,6 +63,7 @@ function trCore(s, depth) {
   };
   const out = fill(false);
   if (out != null) return out;
+  if (s.startsWith('· ')) return '· ' + trText(s.slice(2), depth + 1); // suite d'une phrase assemblée
   if (s.includes(' · ')) {
     const segs = s.split(' · '), segOut = segs.map(p => trText(p, depth + 1));
     if (segOut.some((p, i) => p !== segs[i])) return segOut.join(' · ');

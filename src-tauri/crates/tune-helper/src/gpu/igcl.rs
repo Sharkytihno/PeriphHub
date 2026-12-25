@@ -47,9 +47,9 @@ pub fn detect_intel_arc_gpu() -> Result<GpuSnapshot, String> {
                 requires_admin_for_write: false,
                 hardware_beta_required: true,
                 beta_note: Some(if igcl_present {
-                    "Intel Arc dédié détecté (ControlLib.dll présent) : lecture seule ; tuning en attente de validation bêta sur matériel Arc.".into()
+                    "Carte Intel Arc : lecture seule pour l'instant.".into()
                 } else {
-                    "Intel Arc dédié détecté (ControlLib.dll absent) : tuning en attente de validation bêta.".into()
+                    "Carte Intel Arc : lecture seule, et pilote Intel incomplet.".into()
                 }),
                 amd_ranges: None,
                 amd_current: None,

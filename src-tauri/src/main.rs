@@ -14,6 +14,8 @@ mod headset;
 mod hid;
 mod input;
 mod notify;
+mod oldcopy;
+mod opening;
 mod openrgb;
 mod openrgb_off;
 mod openrgb_service;
@@ -266,14 +268,14 @@ async fn tune_service_admin(action: String) -> Result<bool, String> {
         };
         match code {
             0 => Ok(true),
-            1 => Err("module d'optimisation incomplet ou modifié : recompilez ou réinstallez PeriphHub".into()),
-            2 => Err("copie ou durcissement ACL dans Program Files / ProgramData impossible".into()),
+            1 => Err("fichiers de PeriphHub incomplets ou modifiés : réinstallez PeriphHub".into()),
+            2 => Err("copie dans Program Files impossible".into()),
             3 => Err("installation du pilote signé PawnIO impossible".into()),
-            4 => Err("création ou démarrage du service PeriphHubTuneSvc impossible".into()),
-            6 => Err("le service a été supprimé mais le retour arrière machine est incomplet (sauvegardes de reprise conservées)".into()),
+            4 => Err("le service Windows n'a pas pu démarrer : redémarrez le PC et réessayez".into()),
+            6 => Err("le service est retiré, mais une partie des réglages n'a pas pu être annulée : redémarrez le PC, puis cliquez sur « Tout annuler »".into()),
             7 => Err("le dossier Program Files\\PeriphHub-Tune n'a pas pu être supprimé complètement".into()),
-            8 => Err("le service PeriphHubTuneSvc n'a pas pu être arrêté dans le délai imparti : désinstallation annulée".into()),
-            c => Err(format!("échec installation/désinstallation service (code {c})")),
+            8 => Err("le service ne s'arrête pas : rien n'a été retiré, réessayez après un redémarrage".into()),
+            c => Err(format!("l'opération a échoué (code {c})")),
         }
     })
     .await
@@ -374,7 +376,7 @@ async fn tune_reset_gpu(vendor: Option<String>) -> Result<Value, String> {
         .ok_or("Aucun GPU compatible détecté")?;
         if !selected.tuning_supported {
             return Err(selected.beta_note.unwrap_or_else(|| {
-                "La remise usine matérielle est désactivée pour ce GPU tant que non qualifiée en bêta.".into()
+                "Carte graphique pas encore confirmée : PeriphHub ne la modifie pas.".into()
             }));
         }
         let _gpu_lock = tune_helper::win::GpuSessionLock::acquire(10_000)?;
@@ -654,6 +656,7 @@ fn main() {
     }
     // Erreurs internes notées dans %LOCALAPPDATA%\PeriphHub\erreurs.log (jointes au diagnostic)
     system::install_crash_log();
+    opening::wait_if_retry();
     std::thread::spawn(update::cleanup_old);
     let hidden = background::launched_hidden();
     tauri::Builder::default()
@@ -668,6 +671,9 @@ fn main() {
         .setup(move |app| {
             use tauri::Manager;
             let h = app.handle();
+            opening::main_window(h, hidden);
+            // Ancien exemplaire installé dans le compte (avant la 2.3.0) : retiré par celui-ci
+            std::thread::spawn(oldcopy::retire);
             if let Err(e) = background::tray(h) {
                 eprintln!("[PeriphHub] zone de notification indisponible : {e}");
             }

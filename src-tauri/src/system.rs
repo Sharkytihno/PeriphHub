@@ -74,6 +74,11 @@ pub fn install_crash_log() {
     }));
 }
 
+/// Erreur grave sans panique (fenêtre impossible à créer…), notée au même endroit
+pub fn note_error(msg: &str) {
+    append_crash(&format!("{} · {} · fil main · ouverture · {}\n", now(), env!("CARGO_PKG_VERSION"), scrub(msg)));
+}
+
 fn append_crash(line: &str) {
     let Some(p) = crash_path() else { return };
     if let Some(d) = p.parent() {

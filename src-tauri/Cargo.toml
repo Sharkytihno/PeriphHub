@@ -1,6 +1,6 @@
 [package]
 name = "periphhub"
-version = "2.4.1"
+version = "2.5.0"
 description = "Un seul logiciel léger pour tous vos périphériques"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/Sharkytihno/PeriphHub"
@@ -8,7 +8,7 @@ edition = "2021"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-sha2 = "0.10"
+sha2 = "0.11"
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
@@ -20,8 +20,8 @@ webview2-com = "0.39"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hidapi = { version = "2", default-features = false, features = ["windows-native"] }
-libloading = "0.8"
-sha2 = "0.10"
+libloading = "0.9"
+sha2 = "0.11"
 winreg = "0.56"
 tune-core = { path = "crates/tune-core" }
 tune-helper = { path = "crates/tune-helper" }
@@ -46,6 +46,7 @@ windows = { version = "0.62", features = [
   "Win32_Media_DirectShow",
   "Win32_Media_KernelStreaming",
   "Win32_Media_MediaFoundation",
+  "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Ole",
@@ -53,6 +54,8 @@ windows = { version = "0.62", features = [
   "Win32_System_Variant",
   "Win32_UI_Accessibility",
   "Win32_UI_Input_XboxController",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem",
   "UI_Notifications",
 ] }

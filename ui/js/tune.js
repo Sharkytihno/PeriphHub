@@ -1,5 +1,5 @@
-// PeriphHub — Page Optimisation : 3 paliers progressifs (Diagnostic gratuit, GPU intelligent, Mode Expert CPU/RAM),
-// disclaimer légal versionné obligatoire, service 1 clic, Watchdog anti-boucle v2.2 et retour usine 1 clic.
+// PeriphHub — Page Optimisation : les améliorations d'abord, en mots simples ; carte graphique (palier 2) et
+// processeur / mémoire (palier 3) dans « Aller plus loin », derrière leur avertissement légal versionné.
 
 const tuneUi = {
   tier: 1,
@@ -10,6 +10,8 @@ const tuneUi = {
   metrics: null,
   busy: false,
   pollTimer: 0,
+  guide: false,    // guide du BIOS affiché sous la liste
+  moreOpen: false, // « Aller plus loin » déplié
   hzConfirm: null, // { device, prevHz, newHz, timer, left }
   persistGpu: false, // opt-in explicite après validation de stabilité (I13)
   persistCpu: false,
@@ -19,6 +21,13 @@ const tuneUi = {
 function tuneSafeInvoke(cmd, args = {}) {
   if (typeof nativeInvoke === 'function') return nativeInvoke(cmd, args);
   return Promise.reject(new Error('Mode navigateur sans backend natif'));
+}
+
+// Message d'erreur du moteur ; en anglais, un message rare encore en français est annoncé comme tel
+function tuneErr(e) {
+  const fr = String(e?.message || e);
+  const out = typeof tx === 'function' ? tx(fr) : fr;
+  return typeof LANG !== 'undefined' && LANG === 'en' && out === fr ? `The operation failed. Technical details, in French: ${fr}` : out;
 }
 
 function tuneSelectedGpu() {
@@ -65,6 +74,8 @@ function tuneStartPolling() {
       tuneUi.pollTimer = 0;
       return;
     }
+    // Rien à rafraîchir : fenêtre fermée, ou premier écran (aucune mesure en direct)
+    if (document.hidden || (tuneUi.tier === 1 && !tuneUi.bench?.running)) return;
     try {
       const sel = tuneSelectedGpu();
       const [b, m] = await Promise.all([
@@ -97,11 +108,11 @@ function updateTuneLive() {
         ? Math.round((m.temp_hotspot_c - m.temp_edge_c) * 10) / 10 : null;
       mBox.append(
         metricTile('Charge', tuneFormatOpt(m.usage_pct != null ? Math.round(m.usage_pct) : null, '%')),
-        metricTile('Horloge', tuneFormatOpt(m.gpu_clock_mhz, 'MHz')),
-        metricTile('Edge', tuneFormatOpt(m.temp_edge_c != null ? Math.round(m.temp_edge_c) : null, '°C')),
-        metricTile('Hotspot', tuneFormatOpt(m.temp_hotspot_c != null ? Math.round(m.temp_hotspot_c) : null, '°C')),
-        metricTile('Delta E/H', tuneFormatOpt(delta, '°C')),
-        metricTile('VRAM', tuneFormatOpt(m.temp_vram_c != null ? Math.round(m.temp_vram_c) : null, '°C')),
+        metricTile('Fréquence', tuneFormatOpt(m.gpu_clock_mhz, 'MHz')),
+        metricTile('Température', tuneFormatOpt(m.temp_edge_c != null ? Math.round(m.temp_edge_c) : null, '°C')),
+        metricTile('Point chaud', tuneFormatOpt(m.temp_hotspot_c != null ? Math.round(m.temp_hotspot_c) : null, '°C')),
+        metricTile('Écart', tuneFormatOpt(delta, '°C')),
+        metricTile('Mémoire', tuneFormatOpt(m.temp_vram_c != null ? Math.round(m.temp_vram_c) : null, '°C')),
         metricTile('Puissance', tuneFormatOpt(m.power_w != null ? Math.round(m.power_w) : null, 'W')),
         metricTile('Ventilateur', m.fan_rpm != null ? `${m.fan_rpm} tr/min` : tuneFormatOpt(m.fan_pct, '%')),
       );
@@ -117,7 +128,7 @@ function updateTuneLive() {
       bBox.append(
         h('div', { class: 'row small' },
           h('span', {}, `État : ${b.phase || 'prêt'} (${b.mode || ''})`),
-          h('span', { class: b.errors > 0 ? 'err' : 'muted' }, `${Math.round(b.elapsed_s || 0)}/${Math.round(b.total_s || 0)} s · lots ${b.batches || 0} · erreurs ${b.errors || 0}`)),
+          h('span', { class: b.errors > 0 ? 'err' : 'muted' }, `${Math.round(b.elapsed_s || 0)}/${Math.round(b.total_s || 0)} s · erreurs : ${b.errors || 0}`)),
         h('div', { class: 'tune-bar' }, h('div', { class: 'tune-bar-fill', style: `width:${pct}%` })),
         b.error ? h('div', { class: 'tune-note err small' }, b.error) : null,
       );
@@ -128,7 +139,7 @@ function updateTuneLive() {
 async function tuneLoadAll(forceToast = false) {
   if (tuneUi.busy) return;
   tuneUi.busy = true;
-  setStatus('tuneStatus', 'Analyse matérielle…');
+  setStatus('tuneStatus', 'Analyse…');
   try {
     const [info, diag, bench, metrics] = await Promise.all([
       tuneSafeInvoke('tune_info'),
@@ -144,12 +155,11 @@ async function tuneLoadAll(forceToast = false) {
       tuneUi.amdCoAll = Math.min(0, Math.max(-50, diag.cpu.amd_co_offsets[0]));
     }
     tuneUpdateBadge();
-    setStatus('tuneStatus', `Score ${diag?.report?.score ?? '—'}/100`, (diag?.report?.warnings_count || 0) === 0 ? 'ok' : '');
-    if (forceToast && typeof toast === 'function') toast('Audit matériel actualisé');
-    tuneMaybeAutoQualify(diag);
+    setStatus('tuneStatus', '');
+    if (forceToast && typeof toast === 'function') toast('Analyse actualisée');
   } catch (e) {
     setStatus('tuneStatus', 'Erreur d’analyse', 'err');
-    if (typeof toast === 'function') toast(`Optimisation : ${e}`, 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   } finally {
     tuneUi.busy = false;
     renderTune();
@@ -195,9 +205,9 @@ function tuneRenderAlerts() {
       h('div', { class: 'row' },
         h('div', {},
           h('strong', {}, `Confirmer le passage à ${c.newHz} Hz ?`),
-          h('div', { class: 'muted small' }, `Retour automatique à ${c.prevHz} Hz dans ${c.left} s (sécurisé côté natif).`)),
+          h('div', { class: 'muted small' }, `Retour automatique à ${c.prevHz} Hz dans ${c.left} s.`)),
         h('div', { class: 'row-inline' },
-          h('button', { onclick: () => tuneConfirmDisplayHz(true) }, 'Conserver ce mode'),
+          h('button', { onclick: () => tuneConfirmDisplayHz(true) }, 'Garder'),
           h('button', { class: 'ghost', onclick: () => tuneConfirmDisplayHz(false) }, `Revenir à ${c.prevHz} Hz`)))));
   }
 
@@ -206,48 +216,20 @@ function tuneRenderAlerts() {
     box.append(h('div', { class: 'card tune-banner err' },
       h('div', { class: 'row' },
         h('div', {},
-          h('strong', {}, `Watchdog anti-boucle activé (${alert.scope.toUpperCase()})`),
+          h('strong', {}, `Réglage retiré par sécurité (${{ cpu: 'processeur', gpu: 'carte graphique' }[alert.scope] || 'processeur et carte graphique'})`),
           h('div', { class: 'small' }, alert.reason),
-          h('div', { class: 'muted small' }, `Horodatage : ${alert.at} — profil remis en sécurité.`)),
+          h('div', { class: 'muted small' }, `Le ${alert.at}. Votre PC est revenu aux valeurs d’usine.`)),
         h('div', { class: 'row-inline' },
-          h('button', { onclick: () => tuneRearm(alert.scope === 'cpu' ? 'cpu' : alert.scope === 'gpu' ? 'gpu' : 'all') }, 'Réarmer (validation UAC)')))));
+          h('button', { onclick: () => tuneRearm(alert.scope === 'cpu' ? 'cpu' : alert.scope === 'gpu' ? 'gpu' : 'all') }, 'Réactiver')))));
   }
 
-  const info = tuneUi.info;
-  if (info && !info.privileged_ready) {
-    box.append(h('div', { class: 'card tune-banner info' },
-      h('div', { class: 'row' },
-        h('div', {},
-          h('strong', {}, 'Service sécurisé PeriphHubTuneSvc (Watchdog au démarrage & réglages USB)'),
-          h('div', { class: 'muted small' },
-            'Activez le service une fois pour toutes (1 validation Windows) pour la persistance Watchdog v2.2 et les réglages USB. Les opérations sensibles (Mode Expert CPU, réarmement) restent protégées par validation Windows (UAC).')),
-        h('div', { class: 'row-inline' },
-          h('button', { onclick: () => tuneInstallService('install') }, 'Activer le service (1 validation Windows)')))));
-  } else if (info?.stale) {
+  if (tuneUi.info?.privileged_ready && tuneUi.info.stale) {
     box.append(h('div', { class: 'card tune-banner warn' },
       h('div', { class: 'row' },
         h('div', {},
-          h('strong', {}, 'Mise à jour du service d’optimisation disponible'),
-          h('div', { class: 'muted small' }, 'La copie installée dans Program Files date d’une version précédente.')),
+          h('strong', {}, 'Une partie de l’Optimisation est à mettre à jour'),
+          h('div', { class: 'muted small' }, 'Le service installé date d’une version précédente de PeriphHub.')),
         h('button', { onclick: () => tuneInstallService('install') }, 'Mettre à jour'))));
-  }
-
-  const qual = tuneNeedsQualification(tuneUi.diag);
-  if (qual.needed) {
-    box.append(h('div', { class: 'card tune-banner info' },
-      h('div', { class: 'row' },
-        h('div', {},
-          h('strong', {}, `Qualification matériel : ${qual.labels.join(' · ')}`),
-          h('div', { class: 'muted small' },
-            'Votre matériel est détecté mais pas encore qualifié pour l’écriture. En 1 clic, PeriphHub envoie le relevé anonymisé (et peut faire un micro-test sans risque suivi d’un retour usine vérifié) pour l’activer dans la prochaine mise à jour.')),
-        h('div', { class: 'row-inline' },
-          qual.hasSoftGpuTest
-            ? h('button', { onclick: () => tuneSendQualification('gpu') }, 'Tester GPU (-5 % → usine) & envoyer')
-            : null,
-          qual.hasSoftCpuTest
-            ? h('button', { onclick: () => tuneSendQualification('cpu') }, 'Tester CPU (doux → usine) & envoyer')
-            : null,
-          h('button', { class: 'ghost', onclick: () => tuneSendQualification('readonly') }, 'Envoyer le relevé seul')))));
   }
 }
 
@@ -263,85 +245,88 @@ function renderTune() {
     return;
   }
 
-  const t2Ok = tuneIsTier2Accepted();
-  const t3Ok = tuneIsTier3Accepted();
-
-  const tabs = [
-    { id: 1, label: 'Palier 1 · Diagnostic & Gains gratuits', sub: '0 risque garantie' },
-    { id: 2, label: 'Palier 2 · Optimisation GPU', sub: t2Ok ? 'Débloqué' : 'Avertissement requis' },
-    { id: 3, label: 'Palier 3 · Mode Expert (CPU & RAM)', sub: t3Ok ? 'Débloqué' : 'Verrouillé' },
-  ];
-
-  body.append(h('div', { class: 'tune-tabs', role: 'tablist' },
-    ...tabs.map(t => h('button', {
-      class: 'tune-tab' + (tuneUi.tier === t.id ? ' on' : ''),
-      role: 'tab',
-      'aria-selected': String(tuneUi.tier === t.id),
-      onclick: () => { tuneUi.tier = t.id; renderTune(); },
-    }, h('span', {}, t.label), h('small', { class: 'muted' }, t.sub)))));
-
-  if (tuneUi.tier === 1) renderTier1(body);
-  else if (tuneUi.tier === 2) renderTier2(body, t2Ok);
-  else renderTier3(body, t3Ok);
+  if (tuneUi.tier === 1) { renderTier1(body); return; }
+  const gpu = tuneUi.tier === 2;
+  body.append(h('div', { class: 'tune-back' },
+    h('button', { class: 'ghost small', onclick: () => { tuneUi.tier = 1; renderTune(); } }, '← Retour'),
+    h('h3', {}, gpu ? 'Carte graphique' : 'Processeur et mémoire'),
+    h('span', { class: 'muted small' }, gpu ? 'Palier 2' : 'Palier 3')));
+  if (gpu) renderTier2(body, tuneIsTier2Accepted());
+  else renderTier3(body, tuneIsTier3Accepted());
 }
 
-// ---------- Palier 1 : Diagnostic & Gains gratuits ----------
+// ---------- Palier 1 : ce qu'on peut améliorer, puis le reste replié ----------
+
+const TUNE_RANK = { critical: 0, warn: 1, info: 2 };
 
 function renderTier1(body) {
   const { report, input, ram_guide } = tuneUi.diag;
-
-  body.append(h('div', { class: 'card tune-summary' },
-    h('div', { class: 'row' },
-      h('div', {},
-        h('div', { class: 'tune-score' }, `${report.score}`, h('small', { class: 'muted' }, '/100')),
-        h('strong', {}, report.summary),
-        h('div', { class: 'muted small' },
-          `${input.cpu_name || 'CPU'} · ${input.board_name || 'Carte mère'} (BIOS ${input.bios_version || '?'}) · HVCI ${input.hvci_enabled ? 'actif' : 'inactif'} · PawnIO ${input.pawnio_installed ? input.pawnio_version : 'absent'}`)),
-      h('div', { class: 'tune-pills' },
-        ...(input.anticheats_detected || []).map(a => h('span', { class: 'status ok', title: 'Jamais modifié par PeriphHub' }, `${a} intact`))))));
-
-  const makeFinding = f => {
-    const actBtn = f.action_id ? h('button', {
-      class: f.severity === 'warn' || f.severity === 'critical' ? '' : 'ghost',
-      onclick: () => tuneRunFindingAction(f.action_id),
-    }, f.action_label || 'Appliquer') : null;
-
-    return h('div', { class: `card tune-finding sev-${f.severity}` },
-      h('div', { class: 'row' },
-        h('div', { class: 'tune-fmeta' },
-          h('div', { class: 'row-inline' },
-            h('span', { class: `tune-dot sev-${f.severity}` }),
-            h('strong', {}, f.title),
-            f.warranty_safe ? h('span', { class: 'tune-tag' }, '0 risque garantie') : null),
-          h('div', { class: 'muted small' }, f.detail)),
-        actBtn));
-  };
-
   const all = report.findings || [];
-  const attention = all.filter(f => f.severity !== 'ok');
-  const optimal = all.filter(f => f.severity === 'ok');
+  const todo = all.filter(f => f.severity !== 'ok').sort((a, b) => (TUNE_RANK[a.severity] ?? 3) - (TUNE_RANK[b.severity] ?? 3));
+  const gains = todo.filter(f => f.action_id);
+  const watch = todo.filter(f => !f.action_id);
+  const fine = all.filter(f => f.severity === 'ok');
 
-  if (attention.length) {
-    const list = h('div', { class: 'tune-list' });
-    for (const f of attention) list.append(makeFinding(f));
-    body.append(list);
-  }
-  if (optimal.length) {
-    const okList = h('div', { class: 'tune-list' });
-    for (const f of optimal) okList.append(makeFinding(f));
-    body.append(h('details', { class: 'compact-more tune-ok-box', open: attention.length === 0 },
-      h('summary', {}, `${optimal.length} point${optimal.length > 1 ? 's' : ''} déjà optimal${optimal.length > 1 ? 'aux' : ''}`.replace('optimalaux', 'optimaux')),
-      okList));
-  }
+  const line = (f, main) => h('div', { class: `card tune-finding sev-${f.severity}` },
+    h('div', { class: 'row' },
+      h('div', { class: 'tune-fmeta' },
+        h('strong', {}, f.severity === 'critical' ? h('span', { class: 'tune-dot sev-critical' }) : null, f.title),
+        h('div', { class: 'muted small' }, f.detail)),
+      f.action_id ? h('button', { class: main ? '' : 'ghost', onclick: () => tuneRunFindingAction(f.action_id) }, f.action_label || 'Appliquer') : null));
+  const list = (items, first) => h('div', { class: 'tune-list' }, ...items.map((f, i) => line(f, first && i === 0)));
 
-  if (ram_guide) {
-    body.append(renderBiosGuideCard(ram_guide));
+  body.append(h('div', { class: 'tune-head' },
+    h('h3', {}, gains.length ? (gains.length > 1 ? `${gains.length} améliorations possibles` : '1 amélioration possible')
+      : 'Rien à améliorer : votre PC est bien réglé'),
+    h('div', { class: 'muted small' }, [input.cpu_name, tuneSelectedGpu()?.name].filter(Boolean).join(' · '))));
+  if (gains.length) body.append(list(gains, true));
+  if (tuneUi.guide && ram_guide) body.append(renderBiosGuideCard(ram_guide, true));
+  if (watch.length) {
+    body.append(h('h3', { class: 'tune-sub' }, 'À surveiller'));
+    body.append(list(watch, false));
   }
+  body.append(renderTuneMore());
+  body.append(h('details', { class: 'compact-more tune-ok-box' },
+    h('summary', {}, 'Ce qui a été vérifié', h('span', { class: 'muted small' }, `Score ${report.score}/100`)),
+    fine.length ? list(fine, false) : null,
+    h('div', { class: 'muted small' },
+      `${input.board_name || 'Carte mère'} · BIOS ${input.bios_version || '?'} · Intégrité de la mémoire ${input.hvci_enabled ? 'active' : 'inactive'} · PawnIO ${input.pawnio_installed ? input.pawnio_version : 'absent'}`),
+    (input.anticheats_detected || []).length
+      ? h('div', { class: 'muted small' }, `Anti-triche jamais modifié : ${input.anticheats_detected.join(', ')}`) : null));
 }
 
-function renderBiosGuideCard(guide) {
-  return h('details', { class: 'card tune-guide' },
-    h('summary', {}, h('strong', {}, `${guide.title} (touche ${guide.bios_key})`)),
+// Réglages avancés, service et confirmation du matériel : repliés, une ligne chacun
+function renderTuneMore() {
+  const info = tuneUi.info;
+  const qual = tuneNeedsQualification(tuneUi.diag);
+  const open = tier => () => { tuneUi.tier = tier; renderTune(); };
+  const row = (title, text, ...buttons) => h('div', { class: 'tune-more-row' },
+    h('div', { class: 'tune-fmeta' }, h('strong', {}, title), h('div', { class: 'muted small' }, text)),
+    h('div', { class: 'row-inline' }, ...buttons));
+  const box = h('details', { class: 'compact-more tune-more', open: tuneUi.moreOpen },
+    h('summary', {}, 'Aller plus loin', h('span', { class: 'muted small' }, 'Carte graphique · Processeur · Réglages gardés au démarrage')),
+    row('Carte graphique', 'Moins de chaleur et de bruit, sans jamais dépasser les valeurs d’usine.',
+      h('button', { class: 'ghost', onclick: open(2) }, 'Ouvrir')),
+    row('Processeur et mémoire', 'Réglages pour experts et tests de stabilité.',
+      h('button', { class: 'ghost', onclick: open(3) }, 'Ouvrir')),
+    info.privileged_ready
+      ? row('Réglages gardés au démarrage', 'Activé. Vos réglages reviennent avec Windows, et sont retirés si le PC plante.',
+          info.service && info.service !== 'absent' ? h('button', { class: 'ghost', onclick: () => tuneInstallService('uninstall') }, 'Retirer') : null)
+      : row('Garder les réglages au démarrage', 'Installe un service Windows (PeriphHubTuneSvc) qui remet vos réglages, et les retire si le PC plante. Windows demande une autorisation.',
+          h('button', { class: 'ghost', onclick: () => tuneInstallService('install') }, 'Activer')),
+    qual.needed
+      ? row('Matériel pas encore confirmé', `Réglages bloqués par prudence : ${qual.labels.join(' · ')}. Un essai court baisse un peu la puissance, revient aux valeurs d’usine, puis envoie le résultat anonyme au développeur.`,
+          qual.hasSoftGpuTest ? h('button', { class: 'ghost', onclick: () => tuneSendQualification('gpu') }, 'Essayer la carte graphique') : null,
+          qual.hasSoftCpuTest ? h('button', { class: 'ghost', onclick: () => tuneSendQualification('cpu') }, 'Essayer le processeur') : null,
+          h('button', { class: 'ghost', onclick: () => tuneSendQualification('readonly') }, 'Envoyer sans essai'))
+      : null);
+  box.ontoggle = () => { tuneUi.moreOpen = box.open; };
+  return box;
+}
+
+function renderBiosGuideCard(guide, open = false) {
+  return h('details', { class: 'card tune-guide', open },
+    h('summary', {}, h('strong', {}, guide.title)),
     h('ol', { class: 'tune-steps' }, ...(guide.steps || []).map(s => h('li', {}, s))),
     h('div', { class: 'muted small' }, guide.safety_note));
 }
@@ -390,13 +375,13 @@ function renderTier2(body, accepted) {
 
   body.append(h('div', { class: 'card tune-legal-bar small muted' },
     h('div', { class: 'row' },
-      h('span', {}, 'Bornes dures actives : jamais de tension positive ni de puissance > usine (aucun overclock). Révoquer désarme aussi la persistance au démarrage.'),
-      h('button', { class: 'ghost small', onclick: () => tuneRevokeDisclaimer() }, 'Verrouiller / révoquer'))));
+      h('span', {}, 'Jamais au-dessus des valeurs d’usine, ni en tension ni en puissance. « Verrouiller » retire aussi ces réglages du démarrage.'),
+      h('button', { class: 'ghost small', onclick: () => tuneRevokeDisclaimer() }, 'Verrouiller'))));
 
   if (!primary) {
     body.append(h('div', { class: 'card' },
-      h('strong', {}, 'Aucun GPU dédié compatible détecté (ADLX AMD / NVML NVIDIA / IGCL Intel)'),
-      h('p', { class: 'muted small' }, 'Vérifiez que le pilote graphique officiel AMD Adrenalin ou NVIDIA est installé.')));
+      h('strong', {}, 'Aucune carte graphique réglable détectée'),
+      h('p', { class: 'muted small' }, 'Vérifiez que le pilote officiel AMD, NVIDIA ou Intel est installé.')));
     return;
   }
 
@@ -415,16 +400,16 @@ function renderTier2(body, accepted) {
           h('strong', {}, primary.name),
           h('span', { class: 'tune-tag' }, primary.vendor.toUpperCase()),
           primary.hardware_beta_required
-            ? h('span', { class: 'tune-tag warn' }, 'Bêta matérielle requise') : null,
+            ? h('span', { class: 'tune-tag warn' }, 'Pas encore confirmée') : null,
           gpuSelector),
         h('div', { class: 'muted small' },
-          `Pilote ${primary.driver_version || '?'} · VRAM ${primary.total_vram_mb ? Math.round(primary.total_vram_mb / 1024) + ' Go' : '?'} · État actuel : `
+          `Pilote ${primary.driver_version || '?'} · ${primary.total_vram_mb ? Math.round(primary.total_vram_mb / 1024) + (LANG === 'en' ? ' GB' : ' Go') : '?'} · En ce moment : `
           + (primary.amd_current
             ? `${primary.amd_current.voltage_offset_mv} mV / puissance ${primary.amd_current.power_limit_pct} %`
             : primary.nvidia_current
               ? `puissance ${primary.nvidia_current.power_limit_pct} %`
               : 'lecture seule'))),
-      h('button', { class: 'ghost', onclick: () => tuneResetGpu(primary.vendor) }, 'Remettre GPU d’usine')),
+      h('button', { class: 'ghost', onclick: () => tuneResetGpu(primary.vendor) }, 'Remettre d’usine')),
     primary.beta_note ? h('div', { class: 'tune-note warn small' }, primary.beta_note) : null,
     liveGrid));
 
@@ -434,8 +419,8 @@ function renderTier2(body, accepted) {
   const cards = h('div', { class: 'tune-presets' });
   for (const p of presets) {
     const spec = primary.vendor === 'amd'
-      ? `${p.amd_target.voltage_offset_mv} mV · Puissance ${p.amd_target.power_limit_pct} % · VRAM stock`
-      : `Puissance ${p.nvidia_target.power_limit_pct} % (sans overclock)`;
+      ? `${p.amd_target.voltage_offset_mv} mV · Puissance ${p.amd_target.power_limit_pct} %`
+      : `Puissance ${p.nvidia_target.power_limit_pct} %`;
     const active = tuneUi.info.state?.gpu_profile_name === p.label;
     cards.append(h('div', { class: 'card tune-preset' + (active ? ' active' : '') },
       h('div', { class: 'row-inline' },
@@ -450,8 +435,8 @@ function renderTier2(body, accepted) {
   }
   body.append(h('div', { class: 'tune-section' },
     h('div', { class: 'row' },
-      h('strong', {}, 'Préréglages GPU fixes (sous-voltage & limite de puissance uniquement)'),
-      h('label', { class: 'tune-check small' }, persistCb, h('span', {}, 'Persister au démarrage après validation (Watchdog v2.2)'))),
+      h('strong', {}, 'Choisir un réglage'),
+      h('label', { class: 'tune-check small' }, persistCb, h('span', {}, 'Garder au démarrage (après un test réussi)'))),
     cards));
 
   renderBenchPanel(body, 'gpu');
@@ -468,24 +453,24 @@ function renderBenchPanel(body, kind) {
 
   const actions = kind === 'gpu'
     ? [
-        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('gpu-compute', 30, 'baseline') }, '1. Mesurer Usine (30 s)'),
-        h('button', { disabled: running, onclick: () => tuneStartBench('gpu-compute', 30, 'tuned') }, '2. Mesurer Profil actif (30 s)'),
-        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('gpu-full', 90, 'standalone') }, 'Validation complète (90 s : soutenue + transitoires + VRAM 100 %)'),
+        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('gpu-compute', 30, 'baseline') }, '1. Mesurer d’usine (30 s)'),
+        h('button', { disabled: running, onclick: () => tuneStartBench('gpu-compute', 30, 'tuned') }, '2. Mesurer ce réglage (30 s)'),
+        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('gpu-full', 90, 'standalone') }, 'Test complet (90 s)'),
       ]
     : [
-        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('cpu-all-core', 60, 'standalone') }, 'Stress CPU All-Core (60 s)'),
-        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('cpu-per-core', 60, 'standalone') }, 'Stress CPU Cœur par cœur (60 s)'),
-        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('ram', 60, 'standalone') }, 'Test RAM ≤ 65 % libre (60 s)'),
+        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('cpu-all-core', 60, 'standalone') }, 'Tester tout le processeur (60 s)'),
+        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('cpu-per-core', 60, 'standalone') }, 'Tester cœur par cœur (60 s)'),
+        h('button', { class: 'ghost', disabled: running, onclick: () => tuneStartBench('ram', 60, 'standalone') }, 'Tester la mémoire (60 s)'),
       ];
 
   const card = h('div', { class: 'card tune-bench' },
     h('div', { class: 'row' },
       h('div', {},
-        h('strong', {}, kind === 'gpu' ? 'Stabilité & comparaison en pleine charge (paramètres fixes)' : 'Validation stabilité CPU & RAM'),
+        h('strong', {}, kind === 'gpu' ? 'Tester et comparer' : 'Tester la stabilité'),
         h('div', { class: 'muted small' },
           kind === 'gpu'
-            ? 'Charge DX12 asynchrone triple-buffer, 100 % des dispatches et de la VRAM vérifiés + contrôle croisé CPU, sondes relevées uniquement pendant la charge soutenue.'
-            : 'Vérification mathématique déterministe sur tous les cœurs logiques + test RAM plafonné sous la mémoire physique libre.')),
+            ? 'La carte graphique travaille à fond et chaque calcul est vérifié. Le PC peut ralentir pendant le test.'
+            : 'Le PC travaille à fond et chaque calcul est vérifié. Il peut ralentir pendant le test.')),
       running ? h('button', { class: 'tune-danger-btn', onclick: () => tuneStopBench() }, 'Arrêter') : null),
     h('div', { class: 'row-inline', style: 'margin-top:10px' }, ...actions),
     h('div', { id: 'tuneBenchLive', class: 'tune-progress-wrap' }));
@@ -494,20 +479,20 @@ function renderBenchPanel(body, kind) {
     const cmp = b.comparison;
     const fmtDelta = (v, unit) => v == null ? '—' : `${v > 0 ? '+' : ''}${Math.round(v * 10) / 10} ${unit}`;
     card.append(h('div', { class: 'tune-cmp' },
-      h('strong', {}, 'Comparatif Avant / Après (débit normalisé en lots/s, pleine charge)'),
+      h('strong', {}, 'Avant et après, en pleine charge'),
       cmp.comparability_warning
-        ? h('div', { class: 'tune-note warn small' }, `Attention comparabilité : ${cmp.comparability_warning}`)
+        ? h('div', { class: 'tune-note warn small' }, `Comparaison à prendre avec prudence : ${cmp.comparability_warning}`)
         : null,
       h('table', { class: 'tune-table small' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Indicateur'), h('th', {}, 'Référence'), h('th', {}, 'Profil'), h('th', {}, 'Écart'))),
+        h('thead', {}, h('tr', {}, h('th', {}, 'Mesure'), h('th', {}, 'D’usine'), h('th', {}, 'Avec le réglage'), h('th', {}, 'Écart'))),
         h('tbody', {},
           cmpRow('Puissance moyenne', tuneFormatOpt(cmp.baseline.power_avg_w, 'W'), tuneFormatOpt(cmp.tuned.power_avg_w, 'W'), fmtDelta(cmp.delta_power_w, 'W')),
-          cmpRow('Hotspot max', tuneFormatOpt(cmp.baseline.hotspot_max_c, '°C'), tuneFormatOpt(cmp.tuned.hotspot_max_c, '°C'), fmtDelta(cmp.delta_hotspot_max_c, '°C')),
-          cmpRow('Delta Edge/Hotspot max', tuneFormatOpt(cmp.baseline.delta_max_c, '°C'), tuneFormatOpt(cmp.tuned.delta_max_c, '°C'), fmtDelta(cmp.delta_edge_hotspot_c, '°C')),
-          cmpRow('VRAM max', tuneFormatOpt(cmp.baseline.vram_max_c, '°C'), tuneFormatOpt(cmp.tuned.vram_max_c, '°C'), '—'),
-          cmpRow('Horloge moyenne', tuneFormatOpt(cmp.baseline.clock_avg_mhz, 'MHz'), tuneFormatOpt(cmp.tuned.clock_avg_mhz, 'MHz'), fmtDelta(cmp.delta_clock_mhz, 'MHz')),
+          cmpRow('Point le plus chaud', tuneFormatOpt(cmp.baseline.hotspot_max_c, '°C'), tuneFormatOpt(cmp.tuned.hotspot_max_c, '°C'), fmtDelta(cmp.delta_hotspot_max_c, '°C')),
+          cmpRow('Écart de température', tuneFormatOpt(cmp.baseline.delta_max_c, '°C'), tuneFormatOpt(cmp.tuned.delta_max_c, '°C'), fmtDelta(cmp.delta_edge_hotspot_c, '°C')),
+          cmpRow('Mémoire graphique', tuneFormatOpt(cmp.baseline.vram_max_c, '°C'), tuneFormatOpt(cmp.tuned.vram_max_c, '°C'), '—'),
+          cmpRow('Fréquence moyenne', tuneFormatOpt(cmp.baseline.clock_avg_mhz, 'MHz'), tuneFormatOpt(cmp.tuned.clock_avg_mhz, 'MHz'), fmtDelta(cmp.delta_clock_mhz, 'MHz')),
           cmpRow('Ventilateur max', tuneFormatOpt(cmp.baseline.fan_max_rpm, 'tr/min'), tuneFormatOpt(cmp.tuned.fan_max_rpm, 'tr/min'), fmtDelta(cmp.delta_fan_rpm, 'tr/min')),
-          cmpRow('Débit compute (lots/s)', tuneFormatOpt(cmp.baseline.compute_batches_per_s, 'lots/s'), tuneFormatOpt(cmp.tuned.compute_batches_per_s, 'lots/s'), fmtDelta(cmp.delta_throughput_pct, '%')))),
+          cmpRow('Vitesse de calcul', tuneFormatOpt(cmp.baseline.compute_batches_per_s, 'lots/s'), tuneFormatOpt(cmp.tuned.compute_batches_per_s, 'lots/s'), fmtDelta(cmp.delta_throughput_pct, '%')))),
       h('div', { class: 'muted small', style: 'margin-top:6px' }, cmp.honesty_note)));
   }
 
@@ -536,9 +521,9 @@ function renderTier3(body, accepted) {
         h('div', { class: 'row-inline' },
           h('strong', {}, cpu.name || 'Processeur'),
           h('span', { class: 'tune-tag' }, `${cpu.physical_cores || '?'} cœurs`),
-          cpu.hardware_beta_required ? h('span', { class: 'tune-tag warn' }, 'Bêta matérielle / lecture seule') : null),
+          cpu.hardware_beta_required ? h('span', { class: 'tune-tag warn' }, 'Lecture seule') : null),
         h('div', { class: 'muted small' }, cpu.status_note || '')),
-      h('label', { class: 'tune-check small' }, persistCpuCb, h('span', {}, 'Persister au démarrage (Watchdog 10 min + WHEA)'))));
+      h('label', { class: 'tune-check small' }, persistCpuCb, h('span', {}, 'Garder au démarrage'))));
 
   if (cpu.vendor === 'amd') {
     const curOffsets = cpu.amd_co_offsets || [];
@@ -559,19 +544,19 @@ function renderTier3(body, accepted) {
     cpuCard.append(
       h('div', { class: 'small muted', style: 'margin-top:8px' },
         curOffsets.length
-          ? `Curve Optimizer lu via PawnIO : [${curOffsets.join(', ')}] (origine capturée côté service avant toute écriture).`
-          : 'Activez le service PeriphHubTuneSvc (ou lancez en administrateur) pour lire le Curve Optimizer via PawnIO.'),
+          ? `Curve Optimizer actuel, cœur par cœur : ${curOffsets.join(', ')}`
+          : 'Pour lire ce réglage, activez d’abord « Garder les réglages au démarrage ».'),
       h('div', { class: 'row-inline', style: 'margin-top:12px' },
         slider,
         valLbl,
         h('button', {
           disabled: !cpu.tuning_supported,
           onclick: () => tuneApplyAmdCo(cpu.physical_cores || curOffsets.length || 8),
-        }, 'Appliquer CO (validation UAC + rollback atomique)')));
+        }, 'Appliquer')));
   } else if (cpu.vendor === 'intel') {
     cpuCard.append(
       h('div', { class: 'tune-note warn small', style: 'margin-top:10px' },
-        'CPU Intel : lecture diagnostique PL1/PL2 et état UVP uniquement. L’écriture MSR reste désactivée tant que la qualification MCHBAR n’est pas validée — utilisez le guide BIOS ci-dessous.'));
+        'Processeur Intel : PeriphHub lit ses limites sans les changer. Pour les régler, suivez le guide ci-dessous.'));
   }
   body.append(cpuCard);
 
@@ -591,11 +576,11 @@ async function tuneInstallService(action) {
       setStatus('tuneStatus', 'Annulé');
       return;
     }
-    if (typeof toast === 'function') toast('Service d’optimisation PeriphHubTuneSvc activé');
+    if (typeof toast === 'function') toast(action === 'uninstall' ? 'Service retiré' : 'Vos réglages seront gardés au démarrage');
     await tuneLoadAll(false);
   } catch (e) {
     setStatus('tuneStatus', 'Échec service', 'err');
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
@@ -605,17 +590,17 @@ async function tuneAcceptDisclaimer(tier, adminAck) {
     if (typeof toast === 'function') toast(`Palier ${tier} débloqué`);
     await tuneLoadAll(false);
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
 async function tuneRevokeDisclaimer() {
   try {
     await tuneSafeInvoke('tune_revoke_disclaimer');
-    if (typeof toast === 'function') toast('Tuning verrouillé et persistance désarmée');
+    if (typeof toast === 'function') toast('Réglages verrouillés et retirés du démarrage');
     await tuneLoadAll(false);
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
@@ -626,8 +611,9 @@ async function tuneRunFindingAction(actionId) {
     return;
   }
   if (actionId === 'guide_bios_ram') {
-    const det = document.querySelector('#tuneBody details.tune-guide');
-    if (det) { det.open = true; det.scrollIntoView({ behavior: 'smooth' }); }
+    tuneUi.guide = !tuneUi.guide;
+    renderTune();
+    document.querySelector('#tuneBody details.tune-guide')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     return;
   }
   if (actionId.startsWith('fix_display_hz:')) {
@@ -643,7 +629,7 @@ async function tuneRunFindingAction(actionId) {
       });
       tuneStartDisplayHzConfirm(dev, disp.current_hz, disp.max_hz_at_current_res);
     } catch (e) {
-      if (typeof toast === 'function') toast(String(e), 'err');
+      if (typeof toast === 'function') toast(tuneErr(e), 'err');
     }
     return;
   }
@@ -654,7 +640,7 @@ async function tuneRunFindingAction(actionId) {
       if (typeof toast === 'function') toast(r.message || 'FreeSync activé');
       await tuneLoadAll(false);
     } catch (e) {
-      if (typeof toast === 'function') toast(String(e), 'err');
+      if (typeof toast === 'function') toast(tuneErr(e), 'err');
     }
     return;
   }
@@ -663,7 +649,7 @@ async function tuneRunFindingAction(actionId) {
     if (typeof toast === 'function') toast(r.message || 'Réglage appliqué');
     await tuneLoadAll(false);
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
@@ -696,7 +682,7 @@ async function tuneConfirmDisplayHz(keep) {
     });
     if (typeof toast === 'function') toast(keep ? `Fréquence ${c.newHz} Hz enregistrée` : `Retour automatique à ${c.prevHz} Hz`);
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
   await tuneLoadAll(false);
 }
@@ -714,7 +700,7 @@ async function tuneApplyGpuPreset(gpu, preset) {
     if (typeof toast === 'function') toast(r.message || `Profil ${preset.label} appliqué`);
     await tuneLoadAll(false);
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
@@ -724,7 +710,7 @@ async function tuneResetGpu(vendor) {
     if (typeof toast === 'function') toast(r.detail || 'GPU remis aux valeurs d’usine', r.verified ? 'ok' : 'err');
     await tuneLoadAll(false);
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
@@ -740,18 +726,18 @@ async function tuneApplyAmdCo(cores) {
     if (typeof toast === 'function') toast(r.message || `Curve Optimizer ${v} appliqué`);
     await tuneLoadAll(false);
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
 async function tuneStartBench(mode, seconds, slot) {
   try {
     await tuneSafeInvoke('tune_bench_start', { mode, seconds, iters: 4096, vramMb: 1024, ramMb: 0, slot });
-    if (typeof toast === 'function') toast(`Test ${mode} démarré (${seconds} s)`);
+    if (typeof toast === 'function') toast(`Test démarré (${seconds} s)`);
     tuneUi.bench = await tuneSafeInvoke('tune_bench_status');
     renderTune();
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
@@ -766,24 +752,24 @@ async function tuneStopBench() {
 async function tuneRearm(target) {
   try {
     await tuneSafeInvoke('tune_rearm', { target });
-    if (typeof toast === 'function') toast('Watchdog réarmé avec les versions et journaux actuels');
+    if (typeof toast === 'function') toast('Réglage réactivé');
     await tuneLoadAll(false);
   } catch (e) {
-    if (typeof toast === 'function') toast(String(e), 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
 async function tuneRollbackAll() {
-  setStatus('tuneStatus', 'Retour usine…');
+  setStatus('tuneStatus', 'Annulation…');
   try {
     const r = await tuneSafeInvoke('tune_rollback_all');
     if (typeof toast === 'function') {
-      toast(r.ok ? 'Retour usine 1 clic terminé et vérifié' : 'Retour usine partiel — vérifiez le détail', r.ok ? 'ok' : 'err');
+      toast(r.ok ? 'Tout est revenu comme avant' : 'Une partie n’a pas pu être annulée : réessayez, ou redémarrez le PC', r.ok ? 'ok' : 'err');
     }
     await tuneLoadAll(false);
   } catch (e) {
-    setStatus('tuneStatus', 'Erreur rollback', 'err');
-    if (typeof toast === 'function') toast(String(e), 'err');
+    setStatus('tuneStatus', 'Échec', 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
@@ -815,10 +801,13 @@ function tuneNeedsQualification(diag) {
   return { needed: labels.length > 0, labels, hasSoftGpuTest, hasSoftCpuTest, sig };
 }
 
+// L'identifiant Windows d'une carte finit par une partie propre à cet exemplaire : jamais envoyée
+const tuneScrub = text => text.replace(/(PCI(?:\\\\|#)VEN_[^"\\#]*)(?:\\\\|#)[^"]*/gi, '$1');
+
 async function tunePostQualifyRelay(payload, summary, auto) {
   const url = typeof DIAG_URL === 'string' ? DIAG_URL : 'https://sharkywedding.fr/periphhub/diag';
-  const ver = (typeof report !== 'undefined' && report?.version) ? report.version : '2.3.1';
-  const text = JSON.stringify(payload, null, 2);
+  const ver = (typeof report !== 'undefined' && report?.version) ? report.version : '?';
+  const text = tuneScrub(JSON.stringify(payload, null, 2));
   const r = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain' },
@@ -831,30 +820,14 @@ async function tunePostQualifyRelay(payload, summary, auto) {
   return true;
 }
 
-function tuneMaybeAutoQualify(diag) {
-  if (typeof diagAuto !== 'function' || diagAuto() !== '1') return;
-  const qual = tuneNeedsQualification(diag);
-  if (!qual.needed) return;
-  try {
-    if (localStorage.getItem('tuneQualifySent') === qual.sig) return;
-  } catch {}
-  (async () => {
-    try {
-      const qualRep = await tuneSafeInvoke('tune_qualify_report');
-      await tunePostQualifyRelay({ kind: 'tune_qualify_auto', report: qualRep }, `[Qualif Auto] ${qual.labels.join(', ')}`, true);
-      try { localStorage.setItem('tuneQualifySent', qual.sig); } catch {}
-    } catch {}
-  })();
-}
-
 async function tuneSendQualification(modeOrBool) {
   const mode = modeOrBool === true ? 'gpu' : modeOrBool === false ? 'readonly' : (modeOrBool || 'readonly');
   const qual = tuneNeedsQualification(tuneUi.diag);
   const statusLabel = mode === 'gpu'
-    ? 'Test doux GPU (-5 % → usine)…'
+    ? 'Essai de la carte graphique…'
     : mode === 'cpu'
-      ? 'Test doux CPU (micro-pas → usine)…'
-      : 'Relevé matériel…';
+      ? 'Essai du processeur…'
+      : 'Relevé…';
   setStatus('tuneStatus', statusLabel);
   try {
     let softGpuTest = null;
@@ -873,26 +846,26 @@ async function tuneSendQualification(modeOrBool) {
     try {
       await tunePostQualifyRelay(payload, summary, false);
       try { localStorage.setItem('tuneQualifySent', qual.sig); } catch {}
-      setStatus('tuneStatus', 'Qualification envoyée', 'ok');
+      setStatus('tuneStatus', 'Envoyé', 'ok');
       if (typeof toast === 'function') {
         toast(
           softRes
             ? (softRes.ok
-                ? `Test doux ${mode.toUpperCase()} réussi (retour usine vérifié) et rapport envoyé !`
-                : `Test ${mode.toUpperCase()} terminé et rapport envoyé au développeur.`)
-            : 'Relevé matériel anonymisé envoyé au développeur, merci !',
+                ? 'Essai réussi, valeurs d’usine remises et résultat envoyé. Merci !'
+                : 'Essai terminé et résultat envoyé au développeur.')
+            : 'Relevé anonyme envoyé au développeur. Merci !',
           'ok',
         );
       }
     } catch (netErr) {
-      const jsonStr = JSON.stringify(payload, null, 2);
+      const jsonStr = tuneScrub(JSON.stringify(payload, null, 2));
       try { await navigator.clipboard.writeText(jsonStr); } catch {}
-      setStatus('tuneStatus', 'Copié (hors ligne)', 'err');
-      if (typeof toast === 'function') toast(`Relais indisponible (${netErr.message}) — rapport copié dans le presse-papiers.`, 'err');
+      setStatus('tuneStatus', 'Copié', 'err');
+      if (typeof toast === 'function') toast(`Envoi impossible (${netErr.message}) : le résultat est copié dans le presse-papiers.`, 'err');
     }
   } catch (e) {
-    setStatus('tuneStatus', 'Qualification interrompue', 'err');
-    if (typeof toast === 'function') toast(String(e), 'err');
+    setStatus('tuneStatus', 'Essai interrompu', 'err');
+    if (typeof toast === 'function') toast(tuneErr(e), 'err');
   }
 }
 
@@ -904,6 +877,7 @@ if (typeof globalThis !== 'undefined') {
     tuneIsTier2Accepted,
     tuneIsTier3Accepted,
     tuneLoadAll,
+    tuneStartPolling,
     renderTune,
     updateTuneLive,
     tuneStartDisplayHzConfirm,
@@ -913,5 +887,6 @@ if (typeof globalThis !== 'undefined') {
     tuneRollbackAll,
     tuneNeedsQualification,
     tuneSendQualification,
+    tuneScrub,
   };
 }

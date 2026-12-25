@@ -9,16 +9,34 @@ Pour signaler une faille : voir [SECURITY.md](../SECURITY.md).
 ## En bref
 
 - Application de bureau pour **Windows 10 (version 2004 ou plus récente) et Windows 11**, installée
-  pour votre compte seul, **sans droits administrateur**. Seul l'allègement des services demande
-  l'accord de Windows (UAC), au moment où vous le lancez.
-- **Rien d'installé en profondeur** : aucun pilote noyau, aucun service, aucune injection dans
-  d'autres programmes, aucun hook clavier ou souris global.
+  dans `Program Files` (l'installeur demande l'accord de Windows). L'appli tourne ensuite avec des
+  **droits normaux**, et redemande l'accord de Windows (UAC) pour chaque action qui en a besoin.
+- **Par défaut : aucun service, aucun pilote.** Trois fonctions facultatives en ajoutent, seulement si
+  vous les activez (tableau ci-dessous).
+- **Aucune injection** dans d'autres programmes, aucun hook clavier ou souris global.
 - **Jamais de firmware** : PeriphHub n'écrit jamais le micrologiciel d'un appareil, et n'ouvre
   jamais un appareil en mode de mise à jour (chargeur de démarrage, DFU).
-- **Pas de télémétrie.** Deux connexions seulement, toutes deux désactivables : la vérification
-  des mises à jour (un fichier public sur GitHub), et le diagnostic, qui ne part que sur clic ou si
-  vous avez accepté l'envoi automatique ([DIAGNOSTICS.md](DIAGNOSTICS.md),
+- **Pas de télémétrie.** Rien ne part sans votre accord, sauf la lecture d'un fichier public sur GitHub
+  pour les mises à jour, désactivable ([DIAGNOSTICS.md](DIAGNOSTICS.md),
   [PRIVACY.md](../PRIVACY.md)).
+
+## Les fonctions facultatives qui installent un service
+
+| Fonction | Service Windows | Démarrage | Pilote |
+|---|---|---|---|
+| Températures et ventilateurs | `PeriphHubSensors` (LibreHardwareMonitor) | À la demande ; s'arrête seul, sauf si un ventilateur est réglé | PawnIO |
+| Éclairage de la mémoire et de la carte mère | `PeriphHubOpenRGB` (OpenRGB, connexion locale seulement) | Avec Windows | PawnIO |
+| Optimisation ▸ Garder les réglages au démarrage | `PeriphHubTuneSvc` | Avec Windows ; retire les réglages si le PC plante | PawnIO |
+
+- [PawnIO](https://pawnio.eu) est un pilote noyau **signé**, qui n'exécute que des modules signés. PeriphHub
+  vérifie l'empreinte de son installeur officiel avant de le lancer.
+- Chaque service est copié dans un dossier de `Program Files` que seul un administrateur peut modifier.
+  Ceux des capteurs et de l'Optimisation n'acceptent que des ordres précis, venant de l'appli installée.
+- Les ventilateurs passent à 100 % si le processeur ou la carte graphique chauffe trop. L'Optimisation ne
+  dépasse jamais les valeurs d'usine, en tension ou en puissance.
+- Chaque service se retire depuis la page de sa fonction, et à la désinstallation de PeriphHub. **PawnIO reste**,
+  car d'autres logiciels peuvent s'en servir : il se retire dans Paramètres ▸ Applications.
+- La version du Microsoft Store ne contient aucune de ces trois fonctions.
 
 ## Contre quoi PeriphHub se protège
 
@@ -30,7 +48,7 @@ Pour signaler une faille : voir [SECURITY.md](../SECURITY.md).
 | Appareil en mode mise à jour | Jamais ouvert (chargeurs de démarrage et DFU exclus) : impossible de « briquer » un appareil. |
 | Programme remplacé sur le disque | Module casques (HeadsetControl) vérifié par empreinte SHA-256 avant chaque lancement. DLL THX vérifiée par sa signature Authenticode (WinVerifyTrust), verrouillée pendant la vérification. Outils de Windows appelés par leur chemin absolu dans System32. |
 | Mise à jour piégée | Chaque mise à jour est signée par le projet et vérifiée avant installation ; téléchargée depuis GitHub en HTTPS. Un fichier non signé ou modifié est refusé ([MISES-A-JOUR.md](MISES-A-JOUR.md)). |
-| Élévation détournée | L'instance administrateur ne reçoit qu'une liste d'opérations d'allègement, revérifiées une à une (logiciel connu, service ou tâche de ce logiciel). Jamais de commande arbitraire. |
+| Élévation détournée | L'instance administrateur ne reçoit qu'une liste d'opérations connues, revérifiées une à une. Jamais de commande arbitraire. |
 | Anti-triche et sécurité de Windows | Jamais arrêtés ni désactivés (Vanguard, FACEIT, EasyAntiCheat, BattlEye, Windows Defender…), même si la base de données les désignait par erreur : nom **et** chemin vérifiés. Processus vitaux de Windows jamais fermés. |
 
 Hors de portée : un logiciel malveillant déjà présent sur le PC avec les mêmes droits que vous

@@ -471,7 +471,7 @@ pub fn save_gpu_amd_state_locked(
         let conflicts = win::usb_net::detect_external_tuning_conflicts();
         if !conflicts.is_empty() {
             return Err(format!(
-                "Persistance refusée : tâche(s) d'optimisation externe déjà active(s) ({}). Désactivez-les ou utilisez l'application session uniquement.",
+                "Un autre logiciel règle déjà ce PC au démarrage ({}). Décochez « Garder au démarrage », ou désactivez cet autre logiciel.",
                 conflicts.join(", ")
             ));
         }
@@ -483,7 +483,7 @@ pub fn save_gpu_amd_state_locked(
     // Correctif N4 : ne JAMAIS effacer un blocage Watchdog GPU via le canal non élevé !
     if state.desactive_gpu {
         return Err(format!(
-            "Profil GPU bloqué par le Watchdog ({}) : utilisez « Réarmer (validation UAC) » avant de réactiver un profil GPU.",
+            "Profil GPU bloqué par le Watchdog ({}) : cliquez sur « Réactiver » avant de l'appliquer.",
             if state.motif_gpu.is_empty() { "incident ou révocation" } else { &state.motif_gpu }
         ));
     }

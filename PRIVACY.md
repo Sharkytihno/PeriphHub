@@ -1,13 +1,13 @@
 # Politique de confidentialité — PeriphHub
 
-*Dernière mise à jour : 15 novembre 2026 (version 1.8)*
+*Dernière mise à jour : 24 décembre 2026 (version 2.5)*
 
 PeriphHub est un logiciel libre (GPL-3.0) qui fonctionne sur votre ordinateur. Il n'a ni compte,
 ni publicité, ni télémétrie, ni statistiques d'usage. Il ne vend et ne partage aucune donnée.
 
 ## Ce qui peut quitter votre ordinateur
 
-Trois connexions seulement, chacune désactivable (les deux dernières n’ont lieu qu’avec votre accord).
+Quatre envois possibles, chacun désactivable (seule la vérification des mises à jour a lieu sans demander).
 
 ### 1. Vérification des mises à jour (version téléchargée sur GitHub uniquement)
 
@@ -57,6 +57,14 @@ appareil »), s'ils ont marché, et le message d'erreur sinon. **Ni la valeur ch
 Même relais et même dépôt privé que les diagnostics ; un même résultat n'est envoyé qu'une fois par
 version de PeriphHub. Le modèle peut alors être marqué « confirmé » dans l'appli, pour tout le monde.
 
+### 4. Essai du matériel, seulement sur clic (Optimisation)
+
+Quand votre carte graphique ou votre processeur n'est pas encore confirmé, **Optimisation ▸ Aller plus
+loin** propose un essai court. À la fin, le résultat part au développeur : modèle de la carte mère et
+version du BIOS, processeur, carte graphique et version de son pilote, limites et mesures (puissance,
+température, tension), présence d'autres logiciels de réglage, et réussite ou échec de chaque étape. **Ni numéro de série, ni nom d'utilisateur,
+ni fichier.** Même relais et même dépôt privé que les diagnostics.
+
 ## Ce que PeriphHub lit, uniquement sur votre ordinateur
 
 - les périphériques USB et HID branchés (fabricant, modèle, numéro de série fourni par l'appareil)
@@ -66,6 +74,8 @@ version de PeriphHub. Le modèle peut alors être marqué « confirmé » dans l
 - les sorties audio et les caméras (onglets Son et Caméra) ;
 - les programmes en cours d'exécution, leur mémoire, et les lancements automatiques de Windows
   (services, tâches planifiées, programmes au démarrage), pour la fonction « Allègement » ;
+- si vous activez les températures ou l'Optimisation : capteurs, ventilateurs, composants du PC, écrans,
+  et traces de plantage dans le journal de Windows ;
 - si OpenRGB est lancé sur votre ordinateur, la liste de ses appareils (connexion locale
   127.0.0.1 uniquement).
 
@@ -82,7 +92,8 @@ ordinateur : rien n'est envoyé.
 - le journal de l'Allègement (`%LOCALAPPDATA%\PeriphHub\allegement.json`), pour pouvoir annuler
   chaque modification ;
 - les 20 dernières erreurs internes (`%LOCALAPPDATA%\PeriphHub\erreurs.log`) ;
-- si vous l'activez, le démarrage avec Windows (clé « Run » de votre compte).
+- si vous l'activez, le démarrage avec Windows (clé « Run » de votre compte) ;
+- si vous les activez, les réglages des ventilateurs et de l'Optimisation (`%ProgramData%\PeriphHub`).
 
 À la désinstallation : le démarrage avec Windows et le journal des erreurs sont supprimés. Le
 journal de l'Allègement est conservé, pour pouvoir annuler l'allègement après une réinstallation.
@@ -96,12 +107,12 @@ Questions ou signalements : <https://github.com/Sharkytihno/PeriphHub/issues>
 
 # Privacy policy — PeriphHub (English)
 
-*Last updated: November 15, 2026 (version 1.8)*
+*Last updated: December 24, 2026 (version 2.5)*
 
 PeriphHub is free software (GPL-3.0) that runs on your computer. No account, no ads, no
 telemetry, no usage statistics. It does not sell or share any data.
 
-**What can leave your computer**: three connections only, each one can be turned off (the last two only with your consent).
+**What can leave your computer**: four things, each one can be turned off (only the update check happens without asking).
 
 1. **Update check** (GitHub version only): the version installed with `setup.exe` reads a public
    file of the latest GitHub release (`latest.json`) at startup and every 6 hours. GitHub sees the
@@ -127,17 +138,23 @@ telemetry, no usage statistics. It does not sell or share any data.
    the settings tried (by hand or with “Test this device”), whether they worked, and the error message otherwise. **No chosen value,
    serial number or personal information.** Same relay and private repository as diagnostics; the
    same result is sent once per PeriphHub version. The model can then show as “confirmed” in the app.
+4. **Hardware test, only when you click** (Optimization): when your graphics card or processor is not
+   confirmed yet, **Optimization ▸ Go further** offers a short test. The result is then sent to the
+   developer: motherboard model and BIOS version, processor, graphics card and driver version, limits
+   and readings (power, temperature, voltage), whether other tuning apps are present, and whether each step worked. **No serial number, user
+   name or file.** Same relay and private repository as diagnostics.
 
 **Read locally only**: connected USB/HID devices and their settings, Bluetooth devices and the
 battery level Windows shows for them, Windows mouse and keyboard settings, audio outputs and
 cameras, running programs, their memory and Windows autostart entries (for the "Slim down"
-feature), and, if OpenRGB is running, its device list over a local 127.0.0.1 connection.
+feature), sensors, fans, PC components, displays and Windows crash records if you use Temperatures or
+Optimization, and, if OpenRGB is running, its device list over a local 127.0.0.1 connection.
 Notifications (low battery, update available) are shown by Windows on this computer.
 
 **Stored locally only**: your device settings and their original values, the Slim down log
 (`%LOCALAPPDATA%\PeriphHub\allegement.json`), the last 20 internal errors
 (`%LOCALAPPDATA%\PeriphHub\erreurs.log`) and, if you turn it on, start with Windows (your
-account's "Run" key). Uninstalling removes start with Windows and the error log; the Slim down log
+account's "Run" key), and fan and Optimization settings (`%ProgramData%\PeriphHub`) if you use them. Uninstalling removes start with Windows and the error log; the Slim down log
 is kept so slimming can be undone after a reinstall; your settings are removed if you tick
 "Delete the application data".
 

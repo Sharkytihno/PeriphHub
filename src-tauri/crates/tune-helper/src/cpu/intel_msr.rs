@@ -101,17 +101,17 @@ pub fn read_intel_snapshot(name: &str, cores: u32) -> Result<CpuSnapshot, String
 
     let status_note = if pl_locked {
         format!(
-            "Diagnostic Intel actif (PL1={} W / PL2={} W, verrou BIOS actif, HVCI={hvci}). Limites verrouillées par le BIOS : utilisez le guide BIOS.",
+            "Limites actuelles : {} W et {} W. Elles sont verrouillées par le BIOS : suivez le guide ci-dessous.",
             origin.pl1_watts, origin.pl2_watts
         )
     } else if INTEL_PL_QUALIFIED {
         format!(
-            "Intel RAPL prêt via PawnIO signé (PL1={} W / PL2={} W, HVCI={hvci}).",
+            "Limites actuelles : {} W et {} W.",
             origin.pl1_watts, origin.pl2_watts
         )
     } else {
         format!(
-            "Diagnostic Intel actif (PL1={} W / PL2={} W, verrou BIOS=false, HVCI={hvci}). Prêt pour qualification douce 1 clic (--qualify-cpu-soft) ; écriture normale fermée tant que non qualifiée.",
+            "Limites actuelles : {} W et {} W. Lecture seule : processeur pas encore confirmé.",
             origin.pl1_watts, origin.pl2_watts
         )
     };

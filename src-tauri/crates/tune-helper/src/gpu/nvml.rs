@@ -332,9 +332,9 @@ pub fn read_nvidia_gpu_for_pnp(expected_pnp: Option<&str>) -> Result<GpuSnapshot
     let pnp_valid = !pnp_id.trim().is_empty();
     let tuning_supported = NVIDIA_WRITES_QUALIFIED && ranges.is_some() && pnp_valid;
     let beta_note = if !NVIDIA_WRITES_QUALIFIED {
-        Some("GPU NVIDIA détecté (télémétrie NVML active) : utilisez `PeriphHubTune.exe --qualify-gpu-soft` (test doux -5 % puissance + retour usine vérifié) pour qualifier cette carte avant d'ouvrir les écritures UI.".into())
+        Some("Carte pas encore confirmée : PeriphHub ne la modifie pas tant que l'essai court n'est pas passé.".into())
     } else if !pnp_valid {
-        Some("Identifiant PnP NVML illisible : écriture désactivée en fail-closed.".into())
+        Some("Carte non identifiée par son pilote : PeriphHub ne la modifie pas.".into())
     } else {
         None
     };

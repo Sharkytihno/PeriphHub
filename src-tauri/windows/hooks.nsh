@@ -100,12 +100,12 @@
       Pop $0
       Pop $1
       ${If} $0 <> 1060
-        MessageBox MB_ICONSTOP|MB_OK "Désinstallation interrompue : le service système PeriphHubTuneSvc n'a pas pu être supprimé (code sc=$0). Utilisez le bouton de désinstallation dans PeriphHub -> Optimisation ou réessayez en acceptant l'élévation UAC afin d'éviter un service orphelin."
+        MessageBox MB_ICONSTOP|MB_OK "Désinstallation interrompue : le service système PeriphHubTuneSvc n'a pas pu être supprimé (code sc=$0). Réessayez en acceptant la demande de Windows, ou cliquez sur « Retirer » dans PeriphHub > Optimisation > Aller plus loin.$\r$\n$\r$\nUninstall stopped: a PeriphHub service could not be removed. Try again and accept the Windows prompt."
         Abort
       ${EndIf}
       ${If} ${FileExists} "$2\PeriphHub\Tune\state.json"
       ${OrIf} ${FileExists} "$2\PeriphHub\Tune\backup-machine.json"
-        MessageBox MB_ICONSTOP|MB_OK "Désinstallation interrompue : le retour arrière machine est incomplet (state.json / backup-machine.json conservés pour reprise). Lancez « Retour usine 1 clic » dans PeriphHub ou redémarrez le PC avant de désinstaller."
+        MessageBox MB_ICONSTOP|MB_OK "Désinstallation interrompue : une partie des réglages n'a pas pu être annulée. Redémarrez le PC, cliquez sur « Tout annuler » dans PeriphHub > Optimisation, puis réessayez.$\r$\n$\r$\nUninstall stopped: some settings could not be undone. Restart the PC, click Undo everything in PeriphHub > Optimization, then try again."
         Abort
       ${EndIf}
       ${If} ${FileExists} "$PROGRAMFILES64\PeriphHub-Tune\PeriphHubTune.exe"

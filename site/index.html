@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PeriphHub: one light app for all your peripherals</title>
+<meta name="description" content="Free, open source Windows app to adjust mice, keyboards and headsets from many brands, and stop brand software from running all the time.">
+<link rel="canonical" href="https://sharkytihno.github.io/PeriphHub/">
+<link rel="alternate" hreflang="en" href="https://sharkytihno.github.io/PeriphHub/"><link rel="alternate" hreflang="fr" href="https://sharkytihno.github.io/PeriphHub/fr/"><link rel="alternate" hreflang="x-default" href="https://sharkytihno.github.io/PeriphHub/">
+<meta property="og:title" content="PeriphHub: one light app for all your peripherals"><meta property="og:description" content="Free, open source Windows app to adjust mice, keyboards and headsets from many brands, and stop brand software from running all the time."><meta property="og:type" content="website">
+<meta property="og:url" content="https://sharkytihno.github.io/PeriphHub/"><meta property="og:image" content="https://sharkytihno.github.io/PeriphHub/img/en-home.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PeriphHub","operatingSystem":"Windows 10, Windows 11","applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"license":"https://www.gnu.org/licenses/gpl-3.0.html","url":"https://sharkytihno.github.io/PeriphHub/"}</script>
+</head>
+<body>
+<header><img src="logo.svg" alt=""><span>PeriphHub</span><nav><a href="https://github.com/Sharkytihno/PeriphHub">GitHub</a><a href="https://github.com/Sharkytihno/PeriphHub/blob/master/CHANGELOG.md">What’s new</a><a hreflang="fr" href="fr/">Français</a></nav></header>
+<main>
+<div class="hero">
+<h1>One light app for all your peripherals</h1>
+<p>Each brand installs its own software, which starts with Windows and keeps using memory. PeriphHub brings the settings of your mice, keyboards and headsets together, free and open source.</p>
+<a class="btn" href="https://github.com/Sharkytihno/PeriphHub/releases/latest">Download for Windows</a>
+<span class="sub">Windows 10 (2004 or later) and Windows 11 · English and French</span>
+</div>
+<figure><img class="shot" src="img/en-home.png" width="1650" height="1080" alt="PeriphHub home page with three connected devices"><figcaption>Screenshots use sample data.</figcaption></figure>
+<section>
+<div class="two"><div><h2>Stop brand software from running all the time</h2><p>See how much memory each one uses, then close it and remove it from startup. Nothing is uninstalled, and one click undoes it.</p></div><img class="shot" src="img/en-slim.png" width="1650" height="1080" loading="lazy" alt="Slimming page"></div>
+<div class="two"><div><h2>Temperatures and fans</h2><p>See live temperatures, and choose a fixed speed or a curve for each fan. Optional.</p></div><img class="shot" src="img/en-temps.png" width="1650" height="1080" loading="lazy" alt="Temperatures page"></div>
+<div class="two"><div><h2>Easy improvements for your PC</h2><p>Memory below its rated speed, display stuck at 60 Hz… Each one is explained in one sentence, and you can undo it.</p></div><img class="shot" src="img/en-tune.png" width="1650" height="1080" loading="lazy" alt="Optimization page"></div>
+</section>
+<section>
+<h2>Which devices?</h2>
+<p>Mice from about 50 brands (Logitech, Razer, Corsair, SteelSeries, Pulsar, Lamzu, Scyrox…), VIA and Hall effect keyboards, gaming headsets, and RGB lighting through OpenRGB. Most models are still experimental: they are written from open source projects and wait for confirmation on the real device.</p>
+<p><a href="https://github.com/Sharkytihno/PeriphHub/blob/master/README.md#supported-devices">See the full list</a></p>
+</section>
+<section>
+<h2>What gets installed</h2>
+<p>By default, only the app, in Program Files: Windows asks for administrator permission once. Three optional features add more, only when you turn them on, and can be removed in the app.</p>
+<table><tr><th>Feature</th><th>What it adds</th></tr>
+<tr><td>Temperatures and fans</td><td>A Windows service and the signed PawnIO driver</td></tr>
+<tr><td>Memory or motherboard lighting</td><td>OpenRGB as a service, and PawnIO</td></tr>
+<tr><td>Keep settings at startup</td><td>A Windows service that removes your settings if the PC crashes, and PawnIO</td></tr></table>
+</section>
+<section>
+<h2>Good to know before you download</h2>
+<ul>
+<li>The installer is not code-signed yet: Windows may show a warning. Click More info, then Run anyway. If Smart App Control is on, Windows 11 blocks it.</li>
+<li>No account, no ads, no telemetry. <a href="https://github.com/Sharkytihno/PeriphHub/blob/master/PRIVACY.md">Privacy policy</a></li>
+<li>PeriphHub never flashes firmware and never touches anti-cheat software. <a href="https://github.com/Sharkytihno/PeriphHub/blob/master/docs/SECURITE.md">Security (in French)</a></li>
+</ul>
+</section>
+</main>
+<footer>GPL-3.0. Brand names belong to their owners; PeriphHub is not affiliated with any manufacturer.</footer>
+</body>
+</html>
