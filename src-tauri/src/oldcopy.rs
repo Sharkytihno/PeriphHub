@@ -139,7 +139,8 @@ fn retarget_in(dir: &Path, common: Option<&Path>, old: &Path, new: &Path) {
         if !lnk.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")) {
             continue;
         }
-        if !shortcut_target(&lnk).is_ok_and(|t| t.as_os_str().eq_ignore_ascii_case(old.as_os_str())) {
+        // Même fichier, même écrit autrement : un dossier de compte peut avoir un nom abrégé (« RUNNER~1 »)
+        if !shortcut_target(&lnk).is_ok_and(|t| same(&t, old)) {
             continue;
         }
         // Le nouvel installeur en a déjà posé un pour tout le PC : pas deux icônes côte à côte
@@ -281,7 +282,8 @@ mod tests {
         set_shortcut(&mine.join("PeriphHub.lnk"), &old_exe).unwrap();
         set_shortcut(&mine.join("Autre.lnk"), &old.join("uninstall.exe")).unwrap();
 
-        retarget_in(&mine, Some(&common), &old_exe, &new_exe);
+        let written_otherwise = old.join("resources").join("..").join(EXE);
+        retarget_in(&mine, Some(&common), &written_otherwise, &new_exe);
         assert!(same(&shortcut_target(&mine.join("PeriphHub.lnk")).unwrap(), &new_exe));
         assert!(same(&shortcut_target(&mine.join("Autre.lnk")).unwrap(), &old.join("uninstall.exe")), "les autres raccourcis restent");
 
