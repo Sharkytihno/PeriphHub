@@ -15,9 +15,13 @@ const signature = fs.readFileSync(setup + '.sig', 'utf8').trim();
 if (!signature) throw new Error('signature vide');
 
 const repo = 'https://github.com/Sharkytihno/PeriphHub';
+// Nouveautés montrées dans la fenêtre de mise à jour (updNotes, ui/js/shell.js) : section de la version
+// dans CHANGELOG.md, ou l'adresse de la release si elle manque
+const changelog = '\n' + fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8').replace(/\r\n/g, '\n');
+const notes = (changelog.split(`\n## ${tag.slice(1)}\n`)[1] || '').split('\n## ')[0].trim();
 const manifest = {
   version: tag.slice(1),
-  notes: `${repo}/releases/tag/${tag}`,
+  notes: notes || `${repo}/releases/tag/${tag}`,
   pub_date: new Date().toISOString(),
   platforms: {
     'windows-x86_64': { signature, url: `${repo}/releases/download/${tag}/${encodeURIComponent(name)}` },
