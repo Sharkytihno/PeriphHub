@@ -734,6 +734,7 @@ const I18N_EN = {
   'Par défaut, seuls les casques, micros, DAC et enceintes USB ou Bluetooth ont un onglet. « Tout afficher » ajoute le son de la carte mère, des écrans (HDMI) et les pilotes audio virtuels.':
     'By default, only USB or Bluetooth headsets, mics, DACs and speakers get a tab. “Show all” adds motherboard audio, displays (HDMI) and virtual audio drivers.',
   'Mettre à jour': 'Update',
+  'Mise à jour disponible': 'Update available',
   'Une mise à jour est disponible': 'An update is available',
   'Nouveautés': 'What’s new',
   'Plus tard': 'Later',

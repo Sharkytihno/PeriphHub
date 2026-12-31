@@ -8,6 +8,7 @@ Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette vers
 - **Nouvelle apparence « verre »** : panneaux translucides aux bords brillants sur une lumière d'ambiance, barre latérale flottante, boutons en pilule, et une carte d'accueil où chaque appareil connecté tourne autour de PeriphHub.
 - **Cinq ambiances** au choix dans Options → Général : Orbite, Braise, Océan, Forêt et Nuit, en clair comme en sombre.
 - Sous Windows 11, la barre de titre prend la couleur du fond.
+- **Mises à jour impossibles à manquer** : une pastille rouge apparaît sur « Accueil », sur l'icône près de l'horloge et dans la barre des tâches, et la fenêtre de mise à jour s'ouvre même si une autre fenêtre était déjà affichée.
 - **Un seul PeriphHub** : si une ancienne version installée dans votre compte restait à côté de la nouvelle, elle est retirée toute seule. Vos réglages, vos raccourcis et le démarrage avec Windows sont conservés.
 - **Optimisation plus simple** : une liste d'améliorations expliquées en une phrase, un bouton pour chacune, et « Tout annuler ». Les réglages de la carte graphique et du processeur sont dans « Aller plus loin ».
 - **Ventilateurs** : vitesse fixe ou courbe pour le processeur, le boîtier et les cartes graphiques AMD récentes, profils en un clic, et un bouton pour tester chaque ventilateur. Si vous utilisez déjà cette page, elle vous proposera de mettre à jour son service.
@@ -19,7 +20,7 @@ Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette vers
 - Trois appareils de plus sont reconnus (pas encore réglables) : R98 Pro, HyperX Virtual Surround Sound, Corsair K63.
 - Services Windows renforcés et composants mis à jour.
 
-*In English: new glass look (translucent panels, floating sidebar, pill buttons, home card with your connected devices in orbit) and five ambiences in Options → General, in light and dark. Leftover older copies are removed automatically (settings and shortcuts are kept). Optimization is now a simple list, one sentence and one button each, with Undo everything. Fan control for CPU, case and recent AMD graphics cards. Shorter Home, Slimming and Temperatures pages. Full English interface. More reliable startup when Windows is slow. Less work when the window is closed. Stronger Windows services and updated components.*
+*In English: new glass look (translucent panels, floating sidebar, pill buttons, home card with your connected devices in orbit) and five ambiences in Options → General, in light and dark. A red dot now shows when an update is waiting. Leftover older copies are removed automatically (settings and shortcuts are kept). Optimization is now a simple list, one sentence and one button each, with Undo everything. Fan control for CPU, case and recent AMD graphics cards. Shorter Home, Slimming and Temperatures pages. Full English interface. More reliable startup when Windows is slow. Less work when the window is closed. Stronger Windows services and updated components.*
 
 ## 2.5.0
 

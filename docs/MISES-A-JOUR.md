@@ -2,11 +2,12 @@
 
 La version installée avec `PeriphHub_x.y.z_x64-setup.exe` se met à jour toute seule (depuis la 0.14) :
 
-1. Au lancement puis toutes les 6 heures, PeriphHub lit
+1. Au lancement, à chaque ouverture de la fenêtre puis toutes les heures, PeriphHub lit
    `https://github.com/Sharkytihno/PeriphHub/releases/latest/download/latest.json`, c'est-à-dire
    le fichier de la **dernière release publiée** (un brouillon n'est proposé à personne).
-2. Si la version est plus récente, l'accueil affiche « PeriphHub x.y.z est disponible » et un bouton
-   **Mettre à jour** : l'installeur est téléchargé, **sa signature est vérifiée** avec la clé
+2. Si la version est plus récente, une fenêtre « Une mise à jour est disponible » s'ouvre, une pastille rouge
+   apparaît sur « Accueil », sur l'icône près de l'horloge et dans la barre des tâches, et chaque page
+   garde un bandeau tant qu'elle n'est pas installée. **Mettre à jour** : l'installeur est téléchargé, **sa signature est vérifiée** avec la clé
    publique écrite dans `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`), puis il s'installe
    sans questions et relance PeriphHub. Un fichier non signé ou modifié est refusé.
 3. **Options ▸ Mises à jour** : désactiver, ou « Vérifier maintenant ».

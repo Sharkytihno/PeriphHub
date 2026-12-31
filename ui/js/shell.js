@@ -560,6 +560,8 @@ function hidBlockedNotice() {
 //    affichée dès l'ouverture, sans attendre GitHub ; la vérification part tout de suite au lancement ;
 //  - bandeau en haut de TOUTES les pages (#updBar) tant qu'elle n'est pas installée ;
 //  - fenêtre « Mise à jour disponible » à l'ouverture de PeriphHub (au plus une fois toutes les 10 min) ;
+//    si une autre fenêtre est déjà ouverte, elle attend sa fermeture ;
+//  - pastille rouge sur « Accueil », sur l'icône près de l'horloge et dans la barre des tâches ;
 //  - fenêtre fermée : notification Windows (une par version), entrée « Installer » dans le menu de
 //    l'icône et infobulle. Vérifié toutes les heures, et à chaque ouverture de la fenêtre.
 
@@ -568,6 +570,7 @@ let updBusy = false;
 let updAt = 0;          // dernière vérification réussie
 let updAskedAt = 0;     // dernière fois que la fenêtre de mise à jour a été montrée
 let updDlg = null;      // fenêtre de mise à jour ouverte
+let updWait = 0;        // nouvel essai quand une autre fenêtre occupe l'écran
 let updProg = null;     // installation en cours : { text, pct }
 const autoUpdate = () => { try { return localStorage.getItem('autoUpdate') !== 'off'; } catch { return true; } };
 
@@ -636,7 +639,11 @@ function updShow() {
 
 function updAsk(force = false) {
   if (!upd?.available || document.hidden || updDlg) return;
-  if (!force && (Date.now() - updAskedAt < 10 * 60000 || document.querySelector('.overlay'))) return;
+  clearTimeout(updWait);
+  if (!force) {
+    if (Date.now() - updAskedAt < 10 * 60000) return;
+    if (document.querySelector('.overlay')) { updWait = setTimeout(updAsk, 3000); return; }
+  }
   updAskedAt = Date.now();
   updDialog();
 }
@@ -747,6 +754,7 @@ function updBar() {
     bar = h('div', { id: 'updBar', class: 'updbar', role: 'region', 'aria-label': 'Mise à jour', hidden: true });
     document.querySelector('main')?.prepend(bar);
   }
+  $('homeBadge').hidden = !upd?.available;
   if (!upd?.available) { bar.hidden = true; bar.replaceChildren(); return; }
   bar.hidden = false;
   bar.replaceChildren(...[
@@ -772,12 +780,14 @@ if (NATIVE) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     updAsk();
+    // Windows recrée le bouton de la barre des tâches à la réouverture : sa pastille est reposée
+    if (upd?.available) setTimeout(bgSync, 800);
     if (autoUpdate() && Date.now() - updAt > 5 * 60000) checkUpdate();
   });
 }
 if (NATIVE && autoUpdate()) {
   updRestore();
-  // Tout de suite (l'appel passe par le nom : l'édition perso remplace checkUpdate)
+  // Tout de suite, sans attendre les appareils
   setTimeout(() => checkUpdate(), 0);
   setInterval(() => autoUpdate() && checkUpdate(), 3600 * 1000);
 }

@@ -11,6 +11,7 @@
 
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow, Wry};
@@ -37,6 +38,58 @@ pub struct TrayItems {
 }
 /// L'entrée de mise à jour est dans le menu en ce moment
 static UPDATE_IN_MENU: AtomicBool = AtomicBool::new(false);
+
+/// Pose sur une image RVBA un disque rouge cerclé de blanc (centre et rayon en pixels, bords lissés)
+fn draw_dot(px: &mut [u8], width: u32, cx: f32, cy: f32, r: f32) {
+    const RED: [f32; 3] = [217.0, 38.0, 50.0];
+    let ring = r * 0.8;
+    for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = ((i as u32 % width) as f32 + 0.5, (i as u32 / width) as f32 + 0.5);
+        let d = ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
+        let cover = (r - d + 0.5).clamp(0.0, 1.0);
+        if cover == 0.0 {
+            continue;
+        }
+        let red = (ring - d + 0.5).clamp(0.0, 1.0);
+        let under = p[3] as f32 / 255.0 * (1.0 - cover);
+        let alpha = cover + under;
+        for c in 0..3 {
+            let dot = RED[c] * red + 255.0 * (1.0 - red);
+            p[c] = ((dot * cover + p[c] as f32 * under) / alpha).round() as u8;
+        }
+        p[3] = (alpha * 255.0).round() as u8;
+    }
+}
+
+/// Icône de PeriphHub avec la pastille rouge en haut à droite (zone de notification)
+fn icon_with_dot(icon: &Image<'_>) -> Image<'static> {
+    let (w, h) = (icon.width(), icon.height());
+    let mut px = icon.rgba().to_vec();
+    let r = w.min(h) as f32 * 0.27;
+    draw_dot(&mut px, w, w as f32 - r, r, r);
+    Image::new_owned(px, w, h)
+}
+
+/// Pastille seule, posée par Windows sur le bouton de la barre des tâches
+fn overlay_dot() -> Image<'static> {
+    const S: u32 = 32;
+    let mut px = vec![0u8; (S * S * 4) as usize];
+    draw_dot(&mut px, S, 16.0, 16.0, 15.0);
+    Image::new_owned(px, S, S)
+}
+
+/// Mise à jour en attente : pastille rouge sur l'icône près de l'horloge et dans la barre des tâches
+fn update_dot(app: &AppHandle, on: bool, changed: bool) {
+    // Bouton de la barre des tâches : reposée à chaque appel, Windows l'oublie quand la fenêtre est cachée
+    if on || changed {
+        if let Some(w) = main_window(app) {
+            let _ = w.set_overlay_icon(on.then(overlay_dot));
+        }
+    }
+    if let (true, Some(tray), Some(icon)) = (changed, app.tray_by_id("main"), app.default_window_icon()) {
+        let _ = tray.set_icon(Some(if on { icon_with_dot(icon) } else { icon.clone().to_owned() }));
+    }
+}
 
 /// Lancé au démarrage de Windows (clé Run ou tâche de démarrage du Store) : fenêtre cachée
 pub fn launched_hidden() -> bool {
@@ -159,7 +212,9 @@ pub fn bg_set(app: AppHandle, keep: bool, ask: bool, open: String, quit: String,
     if let Some(t) = app.try_state::<TrayItems>() {
         let _ = t.open.set_text(open.chars().take(60).collect::<String>());
         let _ = t.quit.set_text(quit.chars().take(60).collect::<String>());
-        match update.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+        let label = update.as_deref().map(str::trim).filter(|u| !u.is_empty());
+        update_dot(&app, label.is_some(), label.is_some() != UPDATE_IN_MENU.load(Ordering::Relaxed));
+        match label {
             Some(label) => {
                 let _ = t.update.set_text(label.chars().take(60).collect::<String>());
                 if !UPDATE_IN_MENU.swap(true, Ordering::Relaxed) {
@@ -285,5 +340,27 @@ fn store_task_set(on: bool) -> Result<(), String> {
         t.RequestEnableAsync().and_then(|op| op.join()).map(|_| ()).map_err(|e| e.to_string())
     } else {
         t.Disable().map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pastille_sur_l_icone() {
+        let base = Image::new_owned([10, 20, 30, 255].repeat(64 * 64), 64, 64);
+        let img = icon_with_dot(&base);
+        let at = |x: usize, y: usize| <[u8; 4]>::try_from(&img.rgba()[(y * 64 + x) * 4..][..4]).unwrap();
+        assert_eq!(at(46, 17), [217, 38, 50, 255], "centre rouge");
+        assert_eq!(at(46, 2), [255, 255, 255, 255], "contour blanc");
+        assert_eq!(at(5, 60), [10, 20, 30, 255], "le reste de l'icône ne change pas");
+    }
+
+    #[test]
+    fn pastille_seule_sur_fond_transparent() {
+        let img = overlay_dot();
+        assert_eq!(img.rgba()[3], 0, "coin transparent");
+        assert_eq!(img.rgba()[(16 * 32 + 16) * 4..][..4], [217, 38, 50, 255]);
     }
 }

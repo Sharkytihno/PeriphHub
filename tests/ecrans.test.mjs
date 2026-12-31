@@ -57,6 +57,25 @@ test('Accueil : « Connexion en cours » s’arrête quand aucun pilote ne répo
   assert.equal(joining({ id: 'A' }, 30000), true);
 });
 
+test('Mise à jour : la fenêtre attend qu’une autre se ferme, et la pastille rouge est sur « Accueil »', () => {
+  const src = read('ui/js/shell.js');
+  const code = src.slice(src.indexOf('function updAsk('), src.indexOf('\n}', src.indexOf('function updAsk(')) + 2);
+  const later = [], ctx = {
+    upd: { available: true }, updDlg: null, updAskedAt: 0, updWait: 0, shown: 0, busy: true, Date,
+    clearTimeout: () => {}, setTimeout: f => later.push(f), updDialog: () => { ctx.shown++; },
+    document: { hidden: false, querySelector: () => ctx.busy },
+  };
+  vm.runInNewContext(code, ctx);
+  ctx.updAsk();
+  assert.deepEqual([ctx.shown, later.length], [0, 1], 'une autre fenêtre est ouverte : nouvel essai prévu');
+  ctx.busy = false;
+  later[0]();
+  assert.equal(ctx.shown, 1);
+  ctx.updAsk();
+  assert.equal(ctx.shown, 1, 'pas deux fois en 10 minutes');
+  assert.match(read('ui/index.html'), /data-tab="home">[\s\S]*?id="homeBadge"[^>]*hidden>1<\/span>\s*<\/button>/);
+});
+
 test('Ambiances : mêmes noms partout, textes et boutons lisibles (contraste 4,5:1) en sombre comme en clair', () => {
   const base = read('ui/style.css'), glass = read('ui/glass.css');
   const names = JSON.parse(/AMBIANCES = (\[.*?\])/.exec(read('ui/js/theme.js'))[1].replace(/'/g, '"'));

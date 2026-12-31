@@ -880,7 +880,7 @@ body:has(.overlay) #busyBar { opacity: 0; }
 .updbar .updicon svg, .updhero .updicon svg { animation: updnudge 2.4s ease-in-out infinite; }
 @keyframes updnudge { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(2px); } 90% { transform: translateY(-1px); } }
 @keyframes updin { from { opacity: 0; transform: translateY(-6px); } }
-.upddlg { display: grid; gap: 16px; width: min(520px, 86vw); }
+.upddlg { display: grid; gap: 16px; }
 .updhero { display: flex; gap: 14px; align-items: center; }
 .updhero h3 { margin: 0 0 2px; }
 .updhero .updicon { width: 46px; height: 46px; border-radius: 13px; }
