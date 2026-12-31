@@ -138,10 +138,14 @@ button.ghost.tune-danger-btn, .tune-danger-btn { color: var(--err); }
 button.busy:not(.ghost)::after { border-color: color-mix(in srgb, var(--ink) 30%, transparent); border-top-color: var(--ink); }
 .seg button.busy::after, nav button.busy::after { border-color: var(--line2); border-top-color: var(--accent); }
 
-/* Choix segmentés et onglets : la sélection est une goutte de verre claire */
+/* Choix segmentés et onglets */
 .seg, .subtabs { border-radius: 999px; padding: 4px; }
 .seg button, .subtabs button { border-radius: 999px; border-color: transparent; }
-.seg button.on, .subtabs button.on { background: var(--on); color: var(--fg); border-color: transparent; box-shadow: var(--edge), 0 4px 14px -8px rgba(0, 0, 0, .5); }
+/* Choix actif (profil, mode, préréglage) : toujours coloré, partout pareil */
+.seg button.on, .seg button.on:hover, button.ghost.on, button.ghost.on:hover { background: var(--btn); color: var(--btnfg); border-color: transparent; box-shadow: var(--btnglow); }
+.seg button.on.busy::after, button.ghost.on.busy::after { border-color: color-mix(in srgb, var(--ink) 30%, transparent); border-top-color: var(--ink); }
+.segnote { align-self: center; padding: 0 10px; font-size: 12px; color: var(--muted); }
+.subtabs button.on { background: var(--on); color: var(--fg); border-color: transparent; box-shadow: var(--edge), 0 4px 14px -8px rgba(0, 0, 0, .5); }
 
 /* ---------- Champs, curseurs, interrupteurs ---------- */
 input[type=number], input[type=text], input[type=search], select { border-radius: 13px; }

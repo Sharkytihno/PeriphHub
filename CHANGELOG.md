@@ -3,6 +3,15 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.6.1
+
+- **On voit toujours quel réglage est actif** : le profil, le mode ou le préréglage en place est coloré, dans tous les onglets.
+- **Températures** : le profil global (Silencieux, Équilibré, Performance, Tout Auto) affiche celui que suivent vraiment les ventilateurs, ou « Personnalisé » s'ils ont des réglages différents.
+- **Optimisation** : le réglage de carte graphique marqué « Actif » est celui relu sur la carte, y compris après un redémarrage.
+- Casque, clavier, souris et éclairage : même règle pour les profils, les groupes de touches, les DPI et les couleurs.
+
+*In English: the profile, mode or preset in use is now always highlighted, in every tab. The global fan profile shows what the fans really follow, or “Custom” when they differ. The active graphics card setting is read back from the card.*
+
 ## 2.6.0
 
 - **Nouvelle apparence « verre »** : panneaux translucides aux bords brillants sur une lumière d'ambiance, barre latérale flottante, boutons en pilule, et une carte d'accueil où chaque appareil connecté tourne autour de PeriphHub.

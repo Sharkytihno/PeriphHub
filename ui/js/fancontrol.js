@@ -17,6 +17,7 @@ let fcDragging = false;    // point de courbe tenu à la souris
 const fcDraft = new Map(); // courbes en cours de modification (id → { t, p })
 let gpuFanLast = null;     // dernier état ADLX (gpu_fans_state)
 let fcGlobalBusy = false;
+let fcGlobalWant = null;    // profil global en cours d'application (« auto » ou nom)
 
 const FC_PRESETS = [
   { name: 'Silencieux', pts: [[40, 25], [60, 40], [75, 70], [85, 100]] },
@@ -266,8 +267,8 @@ function fcSet(v, o, patch, quiet = false) {
   const cfg = fcCfg(v, o);
   const src = cfg.src || (o.asus ? null : fcDefaultSrc(v, o)?.id || null);
   const cmd = { cmd: 'fan', id: o.id, mode: cfg.mode, pct: cfg.pct ?? 50, src, t: cfg.t || [], p: cfg.p || [], ...patch };
-  // Portable ASUS : mêmes garde-fous que le service (Fans.AsusCurve), pour voir la courbe vraiment appliquée
-  if (o.asus && cmd.mode === 'curve') cmd.p = cmd.p.map((p, i) => Math.max(p, cmd.t[i] >= 80 ? 50 : 0, i === cmd.p.length - 1 ? 80 : 0));
+  // Portable ASUS : garde-fous appliqués ici aussi, pour voir la courbe vraiment appliquée
+  if (cmd.mode === 'curve') cmd.p = fcGuard(o, cmd.t, cmd.p);
   return fcSend(cmd, quiet);
 }
 
@@ -287,33 +288,61 @@ function fcPickMode(v, o, mode) {
   return fcSet(v, o, { mode, t: c.t, p: c.p.map(p => Math.max(min, p)) });
 }
 
+// Garde-fous du portable ASUS (les mêmes que le service, Fans.AsusCurve)
+const fcGuard = (o, t, p) => !o.asus ? p : p.map((x, i) => Math.max(x, t[i] >= 80 ? 50 : 0, i === p.length - 1 ? 80 : 0));
+
+// La courbe en place est-elle celle-ci ? (minimum de sécurité compris, à 1 près : arrondis du matériel)
+function fcSame(v, o, cfg, q) {
+  if (cfg.mode !== 'curve' || cfg.t?.length !== q.t.length || cfg.p?.length !== q.t.length) return false;
+  const min = fcMin(v, o), want = fcGuard(o, q.t, q.p);
+  return q.t.every((t, i) => Math.abs(t - cfg.t[i]) <= 1 && Math.abs(Math.max(min, want[i]) - Math.max(min, cfg.p[i])) <= 1);
+}
+const fcPresetOf = (v, o, cfg) => FC_PRESETS.find(pr => fcSame(v, o, cfg, fcPoints(o, pr.pts))) || null;
+
+const fcManual = v => (v?.fan?.cfg || []).length > 0 || (v?.fan?.asus?.mode ?? -1) >= 0
+  || (fcAdlxOn() && (gpuFanLast.cfg?.mode || 'auto') !== 'auto');
+
+// Profil global en place, lu sur les réglages réels : « auto », le nom du profil que suivent TOUS les
+// ventilateurs, ou null (réglages différents d'un ventilateur à l'autre)
+function fcGlobalActive(v) {
+  if (fcGlobalWant) return fcGlobalWant;
+  if (!fcManual(v)) return 'auto';
+  const names = new Set(fcOutputs(v).filter(o => fcUsed(v, o)).map(o => fcPresetOf(v, o, fcCfg(v, o))?.name || null));
+  return names.size === 1 ? [...names][0] : null;
+}
+
 // Profil global en 1 clic sur tous les ventilateurs actifs (CPU + boîtier + GPU)
 async function fcApplyGlobal(preset) {
   if (fcGlobalBusy) return;
   fcGlobalBusy = true;
+  fcGlobalWant = preset?.name || 'auto';
+  let ok = true; // un refus a déjà son message d'erreur : pas de « appliqué » en plus
+  fcSig = '';
+  fcRender(sensLast);
   try {
     const v = sensLast;
     const outs = fcOutputs(v).filter(o => fcUsed(v, o));
     if (!preset) {
-      if (v?.fan) await fcSend({ cmd: 'reset' }, true);
-      if (fcAdlxOn()) await fcAdlxSend({ mode: 'auto', pct: 50, zeroRpm: true, t: [], p: [] }, true);
-      toast('Tous les ventilateurs (CPU, boîtier, GPU) sont repassés en automatique ✔', 'ok');
+      if (v?.fan) ok = await fcSend({ cmd: 'reset' }, true) && ok;
+      if (fcAdlxOn()) ok = await fcAdlxSend({ mode: 'auto', pct: 50, zeroRpm: true, t: [], p: [] }, true) && ok;
+      if (ok) toast('Tous les ventilateurs (CPU, boîtier, GPU) sont repassés en automatique ✔', 'ok');
     } else {
       for (const o of outs) {
         const q = fcPoints(o, preset.pts);
         const min = fcMin(v, o);
         const p = q.p.map(x => Math.max(min, x));
         if (o.adlx) {
-          await fcSet(v, o, { mode: 'curve', t: q.t, p, zeroRpm: preset.name === 'Silencieux' }, true);
+          ok = await fcSet(v, o, { mode: 'curve', t: q.t, p, zeroRpm: preset.name === 'Silencieux' }, true) && ok;
         } else {
           const src = fcDefaultSrc(v, o)?.id || null;
-          await fcSet(v, o, { mode: 'curve', src, t: q.t, p }, true);
+          ok = await fcSet(v, o, { mode: 'curve', src, t: q.t, p }, true) && ok;
         }
       }
-      toast(`Profil « ${preset.name} » appliqué à tous les ventilateurs (${outs.length}) ✔`, 'ok');
+      if (ok) toast(`Profil « ${preset.name} » appliqué à tous les ventilateurs (${outs.length}) ✔`, 'ok');
     }
   } finally {
     fcGlobalBusy = false;
+    fcGlobalWant = null;
     fcSig = '';
     fcRender(sensLast);
   }
@@ -446,7 +475,10 @@ function fcCard(v, o) {
   const duty = fcDuty(v, o);
   const min = fcMin(v, o);
   const t = fcTemp(v, o, cfg);
-  const preset = cfg.mode === 'curve' ? FC_PRESETS.find(pr => { const q = fcPoints(o, pr.pts); return JSON.stringify(q.t) === JSON.stringify(cfg.t) && JSON.stringify(q.p) === JSON.stringify(cfg.p); }) : null;
+  const preset = fcPresetOf(v, o, cfg);
+  const def = o.adlx ? (o.adlxData?.defaultStates?.length ? { t: o.adlxData.defaultStates.map(x => x.t), p: o.adlxData.defaultStates.map(x => x.p) } : null)
+    : o.asus && o.def?.t?.length === 8 ? o.def : null;
+  const atDef = !preset && !!def && fcSame(v, o, cfg, def);
   const srcs = (o.asus || o.adlx) ? [] : fcSources(v);
   const src = cfg.src || fcDefaultSrc(v, o)?.id;
   const testingMs = o.adlx ? (o.adlxData?.testingMs || 0) : (v?.fan?.test?.[o.id] || 0);
@@ -471,11 +503,9 @@ function fcCard(v, o) {
     cfg.mode === 'curve' ? h('div', { class: 'curvebox' },
       h('div', { class: 'seg fanpre', role: 'group' }, FC_PRESETS.map(pr => h('button', { class: preset === pr ? 'on' : '', 'aria-pressed': String(preset === pr),
         onclick: () => { const q = fcPoints(o, pr.pts); return fcSet(v, o, { mode: 'curve', t: q.t, p: q.p }); } }, pr.name)),
-        o.adlx && o.adlxData?.defaultStates?.length ? h('button', { onclick: () => {
-          const def = o.adlxData.defaultStates;
-          return fcSet(v, o, { mode: 'curve', t: def.map(x => x.t), p: def.map(x => x.p), zeroRpm: o.adlxData.defaultZeroRpm });
-        } }, 'D’origine') : null,
-        o.asus && o.def?.t?.length === 8 ? h('button', { onclick: () => fcSet(v, o, { mode: 'curve', t: o.def.t, p: o.def.p.map(p => Math.max(min, p)) }) }, 'D’origine') : null),
+        def ? h('button', { class: atDef ? 'on' : '', 'aria-pressed': String(atDef), onclick: () => fcSet(v, o, { mode: 'curve', t: def.t,
+          p: o.adlx ? def.p : def.p.map(p => Math.max(min, p)), ...(o.adlx ? { zeroRpm: o.adlxData.defaultZeroRpm } : {}) }) }, 'D’origine') : null,
+        !preset && !atDef ? h('span', { class: 'segnote' }, 'Personnalisé') : null),
       o.adlx ? h('div', { class: 'muted small', 'data-fc': 'gputemp:' + o.id },
         `Courbe matérielle AMD (${o.ptCount} pts)` + (o.adlxData?.tempCore != null ? ` · Puce ${fmtT(o.adlxData.tempCore)}` : '')
         + (o.adlxData?.tempHotspot != null ? ` · Point chaud ${fmtT(o.adlxData.tempHotspot)}` : ''))
@@ -508,9 +538,7 @@ function fcSection(v) {
     h('div', {}, h('button', { disabled: diagBusy, onclick: sendPcDiag }, 'Envoyer le diagnostic du PC')))];
 
   const used = outs.filter(o => fcUsed(v, o)), idle = outs.filter(o => !fcUsed(v, o));
-  const manualMb = (f?.cfg || []).length > 0 || (f?.asus && f.asus.mode >= 0);
-  const manualGpu = g && g.cfg?.mode && g.cfg.mode !== 'auto';
-  const manual = manualMb || manualGpu;
+  const manual = fcManual(v);
   const parts = [head(`100 % automatiquement au-delà de ${f?.hot?.cpu ?? 90} °C (CPU) ou ${f?.hot?.gpu ?? 85} °C (GPU)`)];
 
   if (v?.installed && !f) {
@@ -523,11 +551,15 @@ function fcSection(v) {
 
   // Profil global rapide (CPU + boîtier + GPU en 1 clic)
   if (used.length >= 2) {
+    const active = fcGlobalActive(v);
+    const pick = (name, label, preset) => h('button', { class: active === name ? 'on' : '', 'aria-pressed': String(active === name), disabled: fcGlobalBusy,
+      onclick: () => active !== name && fcApplyGlobal(preset) }, label);
     parts.push(h('div', { class: 'card fcbar' },
-      h('div', { class: 'fcbar-l' }, h('strong', {}, 'Profil global'), h('span', { class: 'muted small' }, `Applique d’un coup aux ${used.length} ventilateurs actifs (CPU, boîtier, GPU)`)),
-      h('div', { class: 'row-inline' },
-        ...FC_PRESETS.map(pr => h('button', { class: 'ghost', disabled: fcGlobalBusy, onclick: () => fcApplyGlobal(pr) }, pr.name)),
-        h('button', { class: 'ghost', disabled: fcGlobalBusy || !manual, onclick: () => fcApplyGlobal(null) }, 'Tout Auto'))));
+      h('div', { class: 'fcbar-l' }, h('div', { class: 'row-inline' }, h('strong', {}, 'Profil global'),
+        active ? h('span', { class: 'chip ok' }, active === 'auto' ? 'Actif : Tout Auto' : `Actif : ${active}`) : h('span', { class: 'chip unk' }, 'Personnalisé')),
+        h('span', { class: 'muted small' }, `Applique d’un coup aux ${used.length} ventilateurs actifs (CPU, boîtier, GPU)`)),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Profil global' },
+        ...FC_PRESETS.map(pr => pick(pr.name, pr.name, pr)), pick('auto', 'Tout Auto', null))));
   }
 
   if (f?.asus) parts.push(h('div', { class: 'card scard' },

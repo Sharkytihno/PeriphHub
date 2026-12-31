@@ -172,6 +172,13 @@ function segmented(options, current, onPick) {
     h('button', { class: o.v === current ? 'on' : '', 'aria-pressed': String(o.v === current), onclick: () => o.v !== current && onPick(o.v) }, o.label)));
 }
 
+// Bouton de choix isolé (profil, préréglage, couleur…) : coloré tant que c'est lui qui est actif.
+// Règle de toute l'interface : l'actif se lit sur l'état réel de l'appareil, pas sur le dernier clic.
+function choice(label, on, onclick, props = {}) {
+  return h('button', { ...props, class: (props.class || 'ghost') + (on ? ' on' : ''), 'aria-pressed': String(!!on), onclick }, label);
+}
+const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+
 function toggle(label, on, onChange, disabled = false, hint = '') {
   return h('label', { class: 'toggle' + (disabled ? ' disabled' : ''), title: hint },
     h('input', { type: 'checkbox', role: 'switch', checked: on, disabled, onchange: e => onChange(e.target.checked) }),
@@ -859,14 +866,15 @@ function renderKbTravel(box) {
     value: value === '' ? '' : mm(value), placeholder: value === '' ? 'mixte' : null });
   const read = id => Math.round(Number($(id).value) * 100);
   const none = sel.length === 0;
-  const pickGroup = codes => { kbSel = new Set(keys.filter(i => codes.includes(kb.layout[i]))); renderKeyboard(); };
+  const groupKeys = codes => new Set(keys.filter(i => codes.includes(kb.layout[i])));
+  const pickGroup = codes => { kbSel = groupKeys(codes); renderKeyboard(); };
   const origin = kbOrigin();
 
   box.append(
     h('h3', { class: 'sect' }, 'Réglage rapide'),
     h('p', { class: 'muted small' }, 'Un clic règle toutes les touches. « Annuler » remet l’état d’avant.'),
     h('div', { class: 'presets' }, KB_PRESETS.map(p => h('button', {
-      class: 'preset' + (kbPresetActive(keys, p) ? ' on' : ''),
+      class: 'preset' + (kbPresetActive(keys, p) ? ' on' : ''), 'aria-pressed': String(kbPresetActive(keys, p)),
       onclick: () => kbApply('Réglage « ' + p.name + ' »', async () => {
         await kb.applyAct(keys, p.act);
         await kb.applyRt(keys, p.rt.on ? p.rt : { on: false });
@@ -881,9 +889,9 @@ function renderKbTravel(box) {
     h('h3', { class: 'sect' }, 'Réglage touche par touche'),
     h('p', { class: 'muted small' }, 'Cliquez sur des touches (ou choisissez un groupe), puis réglez-les en dessous. Sur chaque touche : profondeur d’activation en mm, et rapid trigger (RT).'),
     h('div', { class: 'row-inline kbtools' },
-      h('button', { class: 'ghost', onclick: () => { kbSel = new Set(keys); renderKeyboard(); } }, 'Toutes'),
-      KB_GROUPS.map(g => h('button', { class: 'ghost', onclick: () => pickGroup(g.codes) }, g.name)),
-      h('button', { class: 'ghost', onclick: () => { kbSel.clear(); renderKeyboard(); } }, 'Aucune'),
+      choice('Toutes', kbSel.size && sameSet(kbSel, new Set(keys)), () => { kbSel = new Set(keys); renderKeyboard(); }),
+      KB_GROUPS.map(g => choice(g.name, kbSel.size && sameSet(kbSel, groupKeys(g.codes)), () => pickGroup(g.codes))),
+      choice('Aucune', !kbSel.size, () => { kbSel.clear(); renderKeyboard(); }),
       h('span', { class: 'muted small' }, sel.length ? `${sel.length} touche(s) sélectionnée(s)` : 'aucune touche sélectionnée')),
     grid,
     field('Profondeur d’activation',
@@ -1094,13 +1102,20 @@ async function hsApplyProfile(p) {
   }
 }
 
+// Profil en place : ce que disent le casque et THX, pas le dernier bouton cliqué
+function hsProfileActive(p) {
+  const s = hs.state, same = (a, b) => a != null && (Array.isArray(b) ? b.join() === [...a].join() : Number(a) === Number(b));
+  return s.eqPreset === 255 && Object.entries(p.hw).every(([k, v]) => same(s[k], v))
+    && (!thx?.ok || Object.entries(p.thx).every(([k, v]) => thx[k] == null || same(thx[k], v)));
+}
+
 function hsProfilesField() {
   const before = kbSaved('hsBeforeProfile');
   return field('Profil',
-    h('div', { class: 'row-inline' }, HS_PROFILES.map(p => h('button', { title: p.desc, onclick: () => hsApply(p.name, async () => {
+    h('div', { class: 'row-inline' }, HS_PROFILES.map(p => { const on = hsProfileActive(p); return choice(on ? 'Actif : ' + p.name : 'Appliquer « ' + p.name + ' »', on, () => !on && hsApply(p.name, async () => {
       try { localStorage.setItem('hsBeforeProfile', JSON.stringify(hsSnapshot())); } catch {}
       await hsApplyProfile(p);
-    }) }, 'Appliquer « ' + p.name + ' »')),
+    }), { title: p.desc }); }),
       before ? h('button', { class: 'ghost', onclick: () => hsApply('Réglage précédent', async () => {
         await hsApplyProfile(before);
         try { localStorage.removeItem('hsBeforeProfile'); } catch {}

@@ -95,13 +95,15 @@ function orgbInstance(list) {
       const pick = (label, index, current) => h('div', { class: 'row-inline' },
         SWATCHES.map(col => h('button', { class: 'swatch' + (col === current ? ' on' : ''), style: `background:${col}`, title: col,
           onclick: () => drvSet(inst, label, 'color', { index, color: col }) })),
-        h('button', { class: 'mini ghost', onclick: () => drvSet(inst, label + ' éteint', 'color', { index, color: '#000000' }) }, 'Éteindre'),
+        choice('Éteindre', current === '#000000', () => drvSet(inst, label + ' éteint', 'color', { index, color: '#000000' }), { class: 'mini ghost' }),
         h('input', { type: 'color', value: current || '#ffffff', onchange: e => drvSet(inst, label, 'color', { index, color: e.target.value }) }));
       // « Mémoire et carte mère » en tête tant qu'il reste à activer : en bas d'une longue liste, on ne le voyait pas
+      // Couleur commune à tous les appareils, s'il y en a une
+      const first = s.colors[s.list[0]?.index], common = first && s.list.every(d => s.colors[d.index] === first) ? first : null;
       const admin = orgbAdminRow(), todo = orgbSvc && (orgbSvc.service === 'absent' || orgbSvc.serviceStale);
       return [
         todo ? admin : null,
-        field('Tous les appareils', h('div', { class: 'muted small' }, 'Couleur unie sur toutes les LED'), pick('Éclairage', null, null)),
+        field('Tous les appareils', h('div', { class: 'muted small' }, 'Couleur unie sur toutes les LED'), pick('Éclairage', null, common)),
         ...s.list.map(d => field(d.name, h('div', { class: 'muted small' }, `${d.kind} · ${d.leds} LED`),
           ...orgbZoneRows(inst, d), ...orgbModeRows(inst, d), pick(d.name, d.index, s.colors[d.index]))),
         todo ? null : admin,
@@ -132,8 +134,8 @@ function orgbZoneRows(inst, d) {
       input.onchange = go;
       return h('div', {}, h('div', { class: 'muted small' }, `Prise ${z.name} : nombre de LED (${z.min} à ${z.max})`),
         h('div', { class: 'row-inline' }, input,
-          ...[12, 24, 36].filter(n => n <= z.max).map(n => h('button', { class: 'mini ghost' + (z.count === n ? ' on' : ''),
-            title: n / 12 + ' ventilateur(s) de 12 LED', onclick: () => { input.value = n; return go(); } }, String(n)))));
+          ...[12, 24, 36].filter(n => n <= z.max).map(n => choice(String(n), z.count === n, () => { input.value = n; return go(); },
+            { class: 'mini ghost', title: n / 12 + ' ventilateur(s) de 12 LED' }))));
     }),
   ];
 }

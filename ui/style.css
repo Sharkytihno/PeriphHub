@@ -830,7 +830,7 @@ details.slimhelp .xico svg { width: 18px; height: 18px; }
 /* Contraste renforcé demandé à Windows (Paramètres > Accessibilité > Thèmes de contraste) : les états
    portés par une couleur de fond gardent un contour visible */
 @media (forced-colors: active) {
-  nav button.on, .seg button.on, .preset.on, .eff.on, .dpi.active .dot { outline: 2px solid Highlight; outline-offset: -2px; }
+  nav button.on, .seg button.on, button.ghost.on, .preset.on, .eff.on, .dpi.active .dot { outline: 2px solid Highlight; outline-offset: -2px; }
   .toggle .sw { border: 1px solid ButtonText; }
   .toggle input:checked + .sw { background: Highlight; }
   .meter > i, .htrack > i, .prog > i, .pwbar i { background: Highlight; }

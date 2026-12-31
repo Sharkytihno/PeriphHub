@@ -521,7 +521,7 @@ function drvRender(inst) {
       segmented(d.options.map(v => ({ v, label: v + ' DPI' })), s.dpi, selectDpi)));
     else rows.push(field('Sensibilité (DPI)',
       h('div', { class: 'row-inline' }, ...(d.presets || []).filter(p => p >= d.min && p <= d.max).map(p =>
-        h('button', { class: 'mini ' + (p === s.dpi ? '' : 'ghost'), onclick: () => p !== s.dpi && drvSet(inst, `${p} DPI`, 'dpi', p) }, String(p)))),
+        choice(String(p), p === s.dpi, () => p !== s.dpi && drvSet(inst, `${p} DPI`, 'dpi', p), { class: 'mini ghost' }))),
       slider(d.min, d.max, d.step, s.dpi, ' DPI', selectDpi),
       h('div', { class: 'muted small' }, dpiRange(d))));
   }

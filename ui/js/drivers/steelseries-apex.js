@@ -132,13 +132,14 @@ registerDriver({
           h('input', { type: 'color', value: current || '#ffffff', onchange: e => onPick(e.target.value) }));
         if (l.effect === 'breathing') out.push(field('Couleur', pick(l.color, col => drvSet(inst, 'Couleur', 'light', { ...l, color: col }))));
         if (l.effect === 'zones') {
+          const rainbow = apexFrame({ effect: 'rainbow' }, zones, 0).map(apexHex);
           out.push(field('Zones (de gauche à droite)',
             h('div', { class: 'row-inline' }, l.zones.map((col, i) => h('input', { type: 'color', value: col, title: `Zone ${i + 1}`,
               onchange: e => drvSet(inst, `Zone ${i + 1}`, 'light', { ...l, zones: l.zones.map((c, j) => j === i ? e.target.value : c) }) }))),
             h('div', { class: 'muted small' }, 'Toutes les zones :'),
-            pick(null, col => drvSet(inst, 'Zones', 'light', { ...l, zones: Array(zones).fill(col) })),
+            pick(l.zones.every(c => c === l.zones[0]) ? l.zones[0] : null, col => drvSet(inst, 'Zones', 'light', { ...l, zones: Array(zones).fill(col) })),
             h('div', { class: 'row-inline' },
-              h('button', { class: 'mini ghost', onclick: () => drvSet(inst, 'Dégradé', 'light', { ...l, zones: apexFrame({ effect: 'rainbow' }, zones, 0).map(apexHex) }) }, 'Dégradé arc-en-ciel'))));
+              choice('Dégradé arc-en-ciel', rainbow.join() === l.zones.join(), () => drvSet(inst, 'Dégradé', 'light', { ...l, zones: rainbow }), { class: 'mini ghost' }))));
         }
         if (APEX_ANIMATED.has(l.effect)) {
           out.push(field('Vitesse',

@@ -96,3 +96,48 @@ test('Ambiances : mêmes noms partout, textes et boutons lisibles (contraste 4,5
       assert.ok(ratio(v[text], v[bg]) >= 4.5, `${n} ${light ? 'clair' : 'sombre'} : --${text} sur --${bg} = ${ratio(v[text], v[bg]).toFixed(2)}`);
   }
 });
+
+test('Ventilateurs : le profil global affiché est celui que suivent vraiment les ventilateurs', () => {
+  const ctx = { console };
+  vm.runInNewContext(read('ui/js/fancontrol.js') + `
+    ;sensMain = () => null; sensName = s => s.n; sensIgpu = () => false; SENS_KIND = {};
+    globalThis.api = { presets: FC_PRESETS, outs: fcOutputs, points: fcPoints, active: fcGlobalActive, min: fcMin, guard: fcGuard,
+      gpu: g => { gpuFanLast = g; }, want: w => { fcGlobalWant = w; } };`, ctx);
+  const { api } = ctx;
+  const ctl = (i, n) => [{ k: 'Fan', i, n, v: 900 }, { k: 'Control', i, n, id: 'c' + i, v: 40, ctl: { n } }];
+  const v = { hw: [{ k: 'SuperIO', n: 'NCT', s: [...ctl(1, 'CPU Fan'), ...ctl(2, 'System Fan #1')] }], fan: { minCpu: 30, cfg: [] } };
+  const gpu = cfg => api.gpu({ available: true, name: 'RX', rpm: 0, speedRange: { min: 15, max: 100 }, tempRange: { min: 25, max: 100 }, states: Array(5).fill({ t: 1, p: 1 }), cfg });
+  gpu({ mode: 'auto' });
+  assert.equal(api.active(v), 'auto');
+  for (const pr of api.presets) {
+    v.fan.cfg = api.outs(v).filter(o => !o.adlx).map(o => { const q = api.points(o, pr.pts); return { id: o.id, mode: 'curve', t: q.t, p: q.p.map(p => Math.max(api.min(v, o), p)) }; });
+    assert.equal(api.active(v), null, 'la carte graphique ne suit pas encore ce profil');
+    const q = api.points(api.outs(v).find(o => o.adlx), pr.pts);
+    gpu({ mode: 'curve', t: q.t, p: q.p });
+    assert.equal(api.active(v), pr.name);
+    gpu({ mode: 'auto' });
+  }
+  v.fan.cfg[1] = { id: 'c2', mode: 'fixed', pct: 60 };
+  assert.equal(api.active(v), null, 'réglages différents : personnalisé');
+  api.want('Silencieux');
+  assert.equal(api.active(v), 'Silencieux', 'profil demandé montré pendant son application');
+  // Portable ASUS : les garde-fous du service ne font pas perdre le profil
+  assert.deepEqual([...api.guard({ asus: true }, [70, 80, 90], [10, 20, 30])], [10, 50, 80]);
+});
+
+test('Optimisation : le réglage actif est celui relu sur la carte, pas le dernier enregistré', () => {
+  const src = read('ui/js/tune.js');
+  const i = src.indexOf('function tuneActivePreset(');
+  const active = vm.runInNewContext(src.slice(i, src.indexOf('\n}', i) + 2) + ';tuneActivePreset', {});
+  const p = (label, mv, w) => ({ label, amd_target: { voltage_offset_mv: mv, power_limit_pct: w }, nvidia_target: { power_limit_pct: 100 + w } });
+  const list = [p('Silence', -40, -20), p('Équilibré', -60, -15)];
+  assert.equal(active({ amd_current: { voltage_offset_mv: -60, power_limit_pct: -15 } }, list, 'Silence').label, 'Équilibré');
+  assert.equal(active({ amd_current: { voltage_offset_mv: 0, power_limit_pct: 0 } }, list, 'Équilibré'), null, 'perdu au redémarrage');
+  assert.equal(active({ nvidia_current: { power_limit_pct: 80 } }, list, '').label, 'Silence');
+  assert.equal(active({}, list, 'Équilibré').label, 'Équilibré', 'carte sans relecture : nom enregistré');
+});
+
+test('Choix actif : même couleur partout, y compris les boutons isolés', () => {
+  assert.match(read('ui/glass.css'), /\.seg button\.on,[^{]*button\.ghost\.on[^{]*\{ background: var\(--btn\); color: var\(--btnfg\)/);
+  for (const f of ['devices.js', 'drivers/core.js', 'drivers/openrgb.js', 'drivers/steelseries-apex.js']) assert.match(read('ui/js/' + f), /\bchoice\(/);
+});

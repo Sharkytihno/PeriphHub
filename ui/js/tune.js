@@ -391,6 +391,7 @@ function renderTier2(body, accepted) {
       }, ...gpus.map((g, idx) => h('option', { value: idx, selected: idx === tuneUi.gpuIdx }, `${g.name} (${g.vendor.toUpperCase()})`)))
     : null;
 
+  const current = tuneActivePreset(primary, presets, tuneUi.info.state?.gpu_profile_name);
   const liveGrid = h('div', { id: 'tuneLiveMetrics', class: 'tune-metrics-grid' });
 
   body.append(h('div', { class: 'card' },
@@ -401,6 +402,7 @@ function renderTier2(body, accepted) {
           h('span', { class: 'tune-tag' }, primary.vendor.toUpperCase()),
           primary.hardware_beta_required
             ? h('span', { class: 'tune-tag warn' }, 'Pas encore confirmée') : null,
+          !current && tuneAtFactory(primary) ? h('span', { class: 'chip ok' }, 'Réglages d’usine') : null,
           gpuSelector),
         h('div', { class: 'muted small' },
           `Pilote ${primary.driver_version || '?'} · ${primary.total_vram_mb ? Math.round(primary.total_vram_mb / 1024) + (LANG === 'en' ? ' GB' : ' Go') : '?'} · En ce moment : `
@@ -421,10 +423,11 @@ function renderTier2(body, accepted) {
     const spec = primary.vendor === 'amd'
       ? `${p.amd_target.voltage_offset_mv} mV · Puissance ${p.amd_target.power_limit_pct} %`
       : `Puissance ${p.nvidia_target.power_limit_pct} %`;
-    const active = tuneUi.info.state?.gpu_profile_name === p.label;
+    const active = p === current;
     cards.append(h('div', { class: 'card tune-preset' + (active ? ' active' : '') },
       h('div', { class: 'row-inline' },
         h('strong', {}, p.label),
+        active ? h('span', { class: 'chip ok' }, 'Actif') : null,
         p.badge ? h('span', { class: 'tune-tag ok' }, p.badge) : null),
       h('div', { class: 'muted small' }, p.description),
       h('div', { class: 'tune-spec' }, spec),
@@ -687,6 +690,20 @@ async function tuneConfirmDisplayHz(keep) {
   await tuneLoadAll(false);
 }
 
+// Réglage en place : les valeurs relues sur la carte d'abord (un réglage perdu au redémarrage n'est plus
+// annoncé actif) ; son nom enregistré départage deux réglages identiques, ou sert seul sans relecture
+function tuneActivePreset(gpu, presets, name) {
+  const cur = gpu.amd_current || gpu.nvidia_current, amd = !!gpu.amd_current;
+  if (!cur) return presets.find(p => p.label === name) || null;
+  const near = (a, b) => Math.abs((a ?? 0) - (b ?? 0)) <= 1;
+  const same = presets.filter(p => amd
+    ? near(cur.voltage_offset_mv, p.amd_target.voltage_offset_mv) && near(cur.power_limit_pct, p.amd_target.power_limit_pct)
+    : near(cur.power_limit_pct, p.nvidia_target.power_limit_pct));
+  return same.find(p => p.label === name) || same[0] || null;
+}
+const tuneAtFactory = gpu => gpu.amd_current ? !gpu.amd_current.voltage_offset_mv && !gpu.amd_current.power_limit_pct
+  : gpu.nvidia_current ? gpu.nvidia_current.power_limit_pct === 100 : false;
+
 async function tuneApplyGpuPreset(gpu, preset) {
   const target = gpu.vendor === 'amd'
     ? { vendor: 'amd', ...preset.amd_target }
@@ -883,6 +900,7 @@ if (typeof globalThis !== 'undefined') {
     tuneStartDisplayHzConfirm,
     tuneConfirmDisplayHz,
     tuneApplyGpuPreset,
+    tuneActivePreset,
     tuneApplyAmdCo,
     tuneRollbackAll,
     tuneNeedsQualification,
