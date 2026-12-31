@@ -54,6 +54,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          # Ancienne version : OpenRGB (même version, même empreinte) pris avec le script actuel, qui a une source de secours
+          git fetch --depth 1 origin $env:GITHUB_SHA
+          git checkout $env:GITHUB_SHA -- scripts/fetch-openrgb.ps1
+          if ($LASTEXITCODE) { exit 1 }
           foreach ($s in 'fetch-headsetcontrol', 'fetch-openrgb', 'fetch-sensors', 'build-tune') { & "./scripts/$s.ps1" }
           npm ci
           npx tauri build --bundles nsis
