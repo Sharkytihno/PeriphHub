@@ -1,6 +1,6 @@
 [package]
 name = "periphhub"
-version = "2.5.0"
+version = "2.6.0"
 description = "Un seul logiciel léger pour tous vos périphériques"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/Sharkytihno/PeriphHub"
@@ -65,6 +65,7 @@ windows-sys = { version = "0.61", features = [
   "Win32_Devices_HumanInterfaceDevice",
   "Win32_Devices_Properties",
   "Win32_Foundation",
+  "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Networking_WinSock",
   "Win32_Security",

@@ -1,36 +1,31 @@
 /* PeriphHub — thèmes clair et sombre (attribut data-theme posé par js/theme.js avant l'affichage).
-   Pas de flou ni d'ombres lourdes : l'interface doit rester légère. */
+   Mise en page et couleurs de base ; la matière « verre » et les ambiances sont dans glass.css. */
 :root {
-  /* Couleurs unies, neutres sans teinte, un seul bleu franc : pas de dégradés ni de halos.
+  /* Surfaces translucides : la lumière du fond (glass.css) passe au travers.
      Orange = mémoire prise par les logiciels de marque, vert = gagné / tout va bien. */
-  --accent: #4a86ff; --accent2: #6b9bff; --accentfg: #8db2ff; --accentbg: rgba(74, 134, 255, .15);
-  /* Fond des boutons pleins : assez sombre pour que le texte blanc reste lisible (contraste 4,5:1) */
-  --btn: #2f6fed; --btn2: #2561dc;
-  --iris: var(--accent); --cyan: var(--accent); --grad: linear-gradient(var(--accent), var(--accent));
-  --cost: #ff9f4a; --costbg: rgba(255, 159, 74, .13);
-  --bg: #111214; --nav: #0c0d0f; --card: #1a1b1e; --card2: #212226; --hover: #27282c; --inset: #151618;
-  --line: #28292d; --line2: #34353a; --line3: #4a4b51; --fg: #f3f3f4; --muted: #a3a4aa; --faint: #8a8b91;
-  --ok: #3fcf8e; --okbg: rgba(63, 207, 142, .13); --err: #ff6370; --errbg: rgba(255, 99, 112, .13);
-  --warn: #ffb547; --warnbg: rgba(255, 181, 71, .13); --info: #5aa9ff;
-  --sh1: 0 1px 2px rgba(0, 0, 0, .35); --sh2: 0 16px 40px rgba(0, 0, 0, .45); --overlay: rgba(0, 0, 0, .6);
-  --glow: transparent; --glow2: transparent;
-  --thumb: #fff; --key1: #222327; --key2: #1b1c1f; --keysel1: #1d2b4d; --keysel2: #182440; --grid: rgba(255, 255, 255, .06);
-  --avl: 22%; --avt: 72%; --scroll: #2c2d32;
-  --r: 18px; --rs: 12px;
+  --accent: #a18bff; --accent2: #c2b3ff; --accentfg: #cbbdff; --accentbg: rgba(161, 139, 255, .18);
+  --cost: #ffb37a; --costbg: rgba(255, 170, 100, .16);
+  --nav: rgba(255, 255, 255, .055); --card: rgba(255, 255, 255, .065); --card2: rgba(255, 255, 255, .07); --hover: rgba(255, 255, 255, .105); --inset: rgba(0, 0, 0, .24);
+  --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .15); --line3: rgba(255, 255, 255, .28); --fg: #f8f7fc; --muted: #c2bfce; --faint: #aaa7b8;
+  --ok: #62e0a8; --okbg: rgba(80, 220, 160, .15); --err: #ff8a95; --errbg: rgba(255, 99, 112, .17);
+  --warn: #ffc56b; --warnbg: rgba(255, 190, 90, .16); --info: #86c5ff;
+  --sh1: 0 14px 34px -24px rgba(0, 0, 0, .7); --sh2: 0 24px 60px -18px rgba(0, 0, 0, .65); --overlay: rgba(6, 4, 14, .5);
+  --thumb: #fff; --key1: rgba(255, 255, 255, .13); --key2: rgba(255, 255, 255, .06); --keysel1: rgba(161, 139, 255, .42); --keysel2: rgba(161, 139, 255, .24); --grid: rgba(255, 255, 255, .08);
+  --avl: 22%; --avt: 72%; --scroll: rgba(255, 255, 255, .2);
+  --r: 22px; --rs: 14px;
   --ease: cubic-bezier(.2, .8, .2, 1); --bounce: cubic-bezier(.34, 1.56, .64, 1);
   color-scheme: dark;
 }
 :root[data-theme=light] {
-  --accent: #2563eb; --accent2: #1d4fd8; --accentfg: #1d4fd8; --accentbg: rgba(37, 99, 235, .09);
-  --btn: #2563eb; --btn2: #1d4fd8;
-  --cost: #b4500b; --costbg: rgba(229, 115, 28, .1);
-  --bg: #f4f4f1; --nav: #fbfbf9; --card: #ffffff; --card2: #f8f8f6; --hover: #efefeb; --inset: #f2f2ef;
-  --line: #e7e7e2; --line2: #d9d9d3; --line3: #bdbdb6; --fg: #18191b; --muted: #5d5e63; --faint: #6e6f74;
-  --ok: #0e7145; --okbg: rgba(19, 138, 85, .1); --err: #d42f43; --errbg: rgba(212, 47, 67, .09);
-  --warn: #a86400; --warnbg: rgba(214, 140, 20, .13); --info: #0b6fc4;
-  --sh1: 0 1px 2px rgba(20, 20, 18, .05), 0 1px 3px rgba(20, 20, 18, .04); --sh2: 0 16px 40px rgba(20, 20, 18, .14); --overlay: rgba(20, 20, 18, .35);
-  --thumb: #fff; --key1: #ffffff; --key2: #f4f4f1; --keysel1: #eaf0ff; --keysel2: #dde7ff; --grid: rgba(0, 0, 0, .06);
-  --avl: 92%; --avt: 38%; --scroll: #d0d0ca;
+  --accent: #5b46d9; --accent2: #4733b8; --accentfg: #4733b8; --accentbg: rgba(91, 70, 217, .11);
+  --cost: #a84a08; --costbg: rgba(229, 115, 28, .13);
+  --nav: rgba(255, 255, 255, .58); --card: rgba(255, 255, 255, .66); --card2: rgba(255, 255, 255, .62); --hover: rgba(255, 255, 255, .92); --inset: rgba(40, 32, 80, .06);
+  --line: rgba(50, 40, 90, .10); --line2: rgba(50, 40, 90, .16); --line3: rgba(50, 40, 90, .30); --fg: #1a1826; --muted: #55525f; --faint: #615e6c;
+  --ok: #0b6a40; --okbg: rgba(19, 138, 85, .13); --err: #bf2238; --errbg: rgba(212, 47, 67, .11);
+  --warn: #8a5200; --warnbg: rgba(214, 140, 20, .16); --info: #0a5fa8;
+  --sh1: 0 14px 34px -26px rgba(50, 36, 110, .5); --sh2: 0 24px 60px -20px rgba(50, 36, 110, .38); --overlay: rgba(60, 52, 90, .26);
+  --thumb: #fff; --key1: #ffffff; --key2: rgba(255, 255, 255, .6); --keysel1: rgba(91, 70, 217, .24); --keysel2: rgba(91, 70, 217, .14); --grid: rgba(0, 0, 0, .06);
+  --avl: 92%; --avt: 38%; --scroll: rgba(50, 40, 90, .22);
   color-scheme: light;
 }
 * { box-sizing: border-box; }

@@ -56,3 +56,24 @@ test('Accueil : « Connexion en cours » s’arrête quand aucun pilote ne répo
   drvTrying.add('A');
   assert.equal(joining({ id: 'A' }, 30000), true);
 });
+
+test('Ambiances : mêmes noms partout, textes et boutons lisibles (contraste 4,5:1) en sombre comme en clair', () => {
+  const base = read('ui/style.css'), glass = read('ui/glass.css');
+  const names = JSON.parse(/AMBIANCES = (\[.*?\])/.exec(read('ui/js/theme.js'))[1].replace(/'/g, '"'));
+  const shown = /const AMBIANCE_NAMES = ([\s\S]*?\]\]);/.exec(read('ui/js/shell.js'))[1];
+  assert.deepEqual([...vm.runInNewContext(shown)].map(a => a[0]), names);
+  // Variables d'un bloc CSS, puis cascade : style.css, glass.css, ambiance, thème clair, ambiance claire
+  const vars = (css, sel) => Object.fromEntries(css.split('\n' + sel + ' {').slice(1)
+    .flatMap(b => [...b.split('}')[0].matchAll(/--([a-z0-9]+): (#[0-9a-f]{6})\b/g)].map(m => [m[1], m[2]])));
+  const lum = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4).reduce((a, c, i) => a + c * [.2126, .7152, .0722][i], 0);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+  for (const light of [false, true]) for (const n of names) {
+    const amb = `[data-ambience=${n}]`, th = ':root[data-theme=light]';
+    if (n !== names[0]) assert.ok(glass.includes(`:root${amb} {`) && glass.includes(`${th}${amb} {`), `ambiance ${n} absente de glass.css`);
+    const v = { ...vars(base, ':root'), ...vars(glass, ':root'), ...vars(glass, `:root${amb}`),
+      ...(light ? { ...vars(base, th), ...vars(glass, th), ...vars(glass, th + amb) } : {}) };
+    for (const [text, bg] of [['fg', 'base'], ['muted', 'base'], ['faint', 'base'], ['accentfg', 'base'], ['fg', 'aurbg'], ['muted', 'solid'], ['ink', 'g1'], ['ink', 'g2']])
+      assert.ok(ratio(v[text], v[bg]) >= 4.5, `${n} ${light ? 'clair' : 'sombre'} : --${text} sur --${bg} = ${ratio(v[text], v[bg]).toFixed(2)}`);
+  }
+});

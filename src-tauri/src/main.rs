@@ -604,15 +604,29 @@ fn report_device(model: String, version: String, report: String) -> Result<(), S
     feedback::open_issue(&model, &version, &report)
 }
 
-// Barre de titre assortie au thème choisi dans l'interface (None : comme Windows)
+/// « #rrggbb » → COLORREF de Windows (0x00bbggrr)
+fn colorref(hex: &str) -> Option<u32> {
+    let hex = hex.strip_prefix('#').filter(|h| h.len() == 6 && h.is_ascii())?;
+    Some(u32::from_str_radix(hex, 16).ok()?.swap_bytes() >> 8)
+}
+
+// Barre de titre assortie au thème choisi dans l'interface (None : comme Windows). `caption` : couleur du
+// haut de la fenêtre, pour que la barre se fonde dans le fond (Windows 11 ; ignoré avant)
 #[tauri::command]
-fn ui_theme(window: tauri::WebviewWindow, theme: Option<String>) {
+fn ui_theme(window: tauri::WebviewWindow, theme: Option<String>, caption: Option<String>) {
     let t = match theme.as_deref() {
         Some("light") => Some(tauri::Theme::Light),
         Some("dark") => Some(tauri::Theme::Dark),
         _ => None,
     };
     let _ = window.set_theme(t);
+    if let (Some(color), Ok(hwnd)) = (caption.as_deref().and_then(colorref), window.hwnd()) {
+        use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR};
+        for attr in [DWMWA_CAPTION_COLOR, DWMWA_BORDER_COLOR] {
+            // SAFETY : fenêtre valide pendant l'appel, valeur u32 lue sur place avec sa taille exacte
+            unsafe { DwmSetWindowAttribute(hwnd.0 as _, attr as u32, (&color as *const u32).cast(), 4) };
+        }
+    }
 }
 
 fn main() {
@@ -800,4 +814,15 @@ fn main() {
                 openrgb::stop();
             }
         });
+}
+
+#[cfg(test)]
+mod theme_tests {
+    #[test]
+    fn couleur_de_la_barre_de_titre() {
+        assert_eq!(super::colorref("#1b1538"), Some(0x0038151b));
+        for bad in ["", "1b1538", "#fff", "rgba(0, 0, 0, 1)", "#zzzzzz"] {
+            assert_eq!(super::colorref(bad), None, "{bad}");
+        }
+    }
 }

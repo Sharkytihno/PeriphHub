@@ -233,22 +233,31 @@ function pict(name) {
   return svg;
 }
 
+// Appareils connectés, pour l'orbite de l'accueil (une bulle chacun, six au plus)
+const liveKinds = () => [mouse && 'souris', kb && 'clavier', hs && 'casque', rgb && 'rgb', ...drvDevices().map(i => i.kind)].filter(Boolean).slice(0, 6);
+// Le logo au centre, les appareils autour : décor, tout est écrit dans les cartes juste en dessous
+function orb() {
+  const kinds = liveKinds();
+  return h('div', { class: 'orb', 'aria-hidden': 'true' }, h('span', { class: 'orbring' }), document.querySelector('.brand .mark')?.cloneNode(true),
+    kinds.map((k, i) => h('span', { class: 'orbdev', style: `--a:${Math.round(-50 + i * 360 / kinds.length)}deg` }, kindIcon(k))));
+}
+
 // Accueil : l'état du PC en une phrase, et un seul bouton
 function pcCard() {
   const r = report;
-  if (!r) return h('div', { class: 'pcard wait' }, h('div', { class: 'pcico' }, pict('search')),
+  if (!r) return h('div', { class: 'pcard big wait' },
     h('div', { class: 'pctext' }, h('div', { class: 'pctitle' }, NATIVE ? 'Analyse de votre PC…' : 'L’analyse ne fonctionne que dans l’appli PeriphHub.'),
-      NATIVE ? h('div', { class: 'pbar-ind' }) : null));
+      NATIVE ? h('div', { class: 'pbar-ind' }) : null), orb());
   const running = r.vendors.filter(v => v.bytes > 0);
   const freed = gained() > 0 ? h('div', { class: 'gain' }, `${mo(gained())} libérés grâce à l’allègement`) : null;
-  if (!running.length) return h('div', { class: 'pcard light' }, h('div', { class: 'pcico' }, pict('light')),
+  if (!running.length) return h('div', { class: 'pcard big' },
     h('div', { class: 'pctext' }, h('div', { class: 'pctitle' }, 'Votre PC est léger'),
-      h('div', { class: 'muted small' }, 'Aucun logiciel de marque ne tourne en fond pour rien.'), freed));
-  return h('div', { class: 'pcard' }, h('div', { class: 'pcico' }, pict('heavy')),
+      h('div', { class: 'muted small' }, 'Aucun logiciel de marque ne tourne en fond pour rien.'), freed), orb());
+  return h('div', { class: 'pcard big' },
     h('div', { class: 'pctext' },
       h('div', { class: 'pctitle' }, countUp(h('b', {}, mo(r.vendor_bytes)), r.vendor_bytes), ' ', 'de mémoire prise en fond'),
-      h('div', { class: 'muted small' }, `Par : ${running.map(v => v.name).join(', ')}`), freed),
-    h('button', { class: 'lg', onclick: () => showTab('slim') }, 'Alléger mon PC'));
+      h('div', { class: 'muted small' }, `Par : ${running.map(v => v.name).join(', ')}`), freed,
+      h('button', { class: 'lg', onclick: () => showTab('slim') }, 'Alléger mon PC')), orb());
 }
 
 // Allègement expliqué simplement (3 étapes courtes, réversible en 1 clic)
@@ -464,7 +473,7 @@ function pendingNav(others) {
 
 let homePcSignature;
 function renderHomePc() {
-  const signature = report ? JSON.stringify([report.vendor_bytes, report.vendors.filter(v => v.bytes > 0).map(v => v.name), gained()]) : '';
+  const signature = JSON.stringify([liveKinds(), report && [report.vendor_bytes, report.vendors.filter(v => v.bytes > 0).map(v => v.name), gained()]]);
   if (signature === homePcSignature) return;
   homePcSignature = signature;
   $('homePc').replaceChildren(pcCard());
@@ -1483,6 +1492,9 @@ $('rescan').onclick = rescan;
 // ---------- Options (3 onglets nets : Général, Barre des tâches & Alertes, Avancé & À propos) ----------
 
 let optTab = 'general';
+// Ambiances de l'interface (couleurs dans ui/glass.css) : nom et deux couleurs de la pastille
+const AMBIANCE_NAMES = [['orbit', 'Orbite', '#a18bff', '#5fc4ff'], ['ember', 'Braise', '#ffc070', '#e8503c'], ['ocean', 'Océan', '#7fe0ff', '#2a6cf0'],
+  ['forest', 'Forêt', '#b6f0a8', '#139a78'], ['night', 'Nuit', '#e6e8f0', '#5a5e70']];
 function setOptTab(t) {
   optTab = t;
   renderOptions();
@@ -1511,6 +1523,9 @@ function renderOptions() {
       field('Apparence',
         segmented([{ v: 'system', label: 'Comme Windows' }, { v: 'light', label: 'Clair' }, { v: 'dark', label: 'Sombre' }], themeChoice(),
           v => { setTheme(v); renderOptions(); })),
+      field('Ambiance', h('div', { class: 'ambs' }, AMBIANCE_NAMES.map(([v, label, a, b]) => h('button', {
+        class: 'amb' + (ambianceChoice() === v ? ' on' : ''), 'aria-pressed': String(ambianceChoice() === v), onclick: () => { setAmbiance(v); renderOptions(); },
+      }, h('i', { style: `background:linear-gradient(135deg, ${a}, ${b})` }), label)))),
       field('Langue',
         segmented(Object.entries(LANGS).map(([v, label]) => ({ v, label })), LANG, v => { if (v !== LANG) { keepScan(); setLang(v); } })),
       NATIVE ? bgField() : null,
