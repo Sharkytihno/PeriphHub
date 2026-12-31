@@ -4,6 +4,7 @@
 // (WebHID et la passerelle native l'ajoutent / le retirent).
 //   0x60 → lecture de l'identité (modèle, firmware, ordre des couleurs…)
 //   0x20+zone → effet matériel d'une zone ; 0x28 0xFF → appliquer
+//   0x31 0 → mode « rythme » (synchronisé au son) coupé : resté actif, il masque tous les effets
 //   0x32 masque → effets matériels coupés sur les connecteurs ARGB (0 = tous actifs)
 // Rien n'est écrit en mémoire flash : sans « enregistrer », la carte reprend ses
 // réglages enregistrés au prochain démarrage.
@@ -17,6 +18,14 @@ const FUSION2_ZONES = [
   { idx: 6, name: 'ARGB_V2_2', desc: 'Connecteur ARGB 5 V' },
   { idx: 4, name: 'LED_C', desc: 'Connecteur RGB 12 V' },
 ];
+
+// Les autres emplacements d'effet de la puce : vides sur cette carte, LED soudées sur d'autres. « Tout » les
+// règle aussi, sinon un ancien effet resté là peut l'emporter sur le nouveau.
+const FUSION2_HIDDEN = [0, 1, 2, 3, 7];
+
+// Une LED suit la valeur reçue en proportion, un écran non (gamma 2,2) : sans correction, le peu de vert et
+// de bleu d'un rouge #ff2a2a ressort trop et donne du rose, l'orange tire au jaune, le vert au cyan.
+const ledLinear = color => [1, 3, 5].reduce((n, i) => n << 8 | Math.round(255 * (parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2), 0);
 
 const FUSION2_EFFECTS = [
   { v: 0, label: 'Éteint' }, { v: 1, label: 'Fixe' }, { v: 2, label: 'Respiration' },
@@ -71,7 +80,7 @@ class GigabyteRgb {
     p[10] = effect;
     p[11] = brightness;
     p[12] = 0;
-    dv.setUint32(13, parseInt(color.slice(1), 16), true); // 0x00RRGGBB
+    dv.setUint32(13, ledLinear(color), true); // 0x00RRGGBB
     const period = i => (n => dv.setUint16(21 + i * 2, n, true));
     if (effect === 2) { // respiration : 400..1600 ms
       const t = speed <= 6 ? 400 + speed * 100 : 1000 + (speed - 6) * 200;
@@ -96,6 +105,10 @@ class GigabyteRgb {
     await this._cmd([0x5e, 0]);
   }
 
-  // Effets matériels actifs sur tous les connecteurs ARGB (sinon ils attendent des couleurs LED par LED)
-  async enableBuiltinEffects() { await this._cmd([0x32, 0x00]); }
+  // À envoyer avant tout effet : rythme coupé, et effets matériels actifs sur les connecteurs ARGB
+  // (sinon ils attendent des couleurs LED par LED). Sans ça, la carte accepte les effets mais ne les montre pas.
+  async enableBuiltinEffects() {
+    await this._cmd([0x31, 0x00]);
+    await this._cmd([0x32, 0x00]);
+  }
 }

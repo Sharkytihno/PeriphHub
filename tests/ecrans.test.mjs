@@ -184,3 +184,22 @@ test('Programmes : la page n’envoie que des identifiants et chaque commande ex
   for (const c of cmds) { assert.match(rs, new RegExp(`pub (async )?fn ${c}\\(`)); assert.ok(main.includes('uninstall::' + c), c); }
   assert.doesNotMatch(js, /nativeInvoke\('\w+', \{[^}]*(path|key|location)/);
 });
+
+test('Éclairage Gigabyte : couleurs fidèles, rythme coupé, « Tout » règle toute la puce, envois jamais mélangés', async () => {
+  const sent = [];
+  const dev = { sendFeatureReport: async (id, b) => { await new Promise(r => setTimeout(r, Math.random() * 3)); sent.push([...b]); } };
+  const js = read('ui/js/devices.js'), part = js.slice(js.indexOf('async function rgbApply'), js.indexOf('// Prises en langage courant'));
+  const ctx = vm.createContext({ setTimeout, clearTimeout, console, setStatus: () => {}, localStorage: { setItem() {} }, dev });
+  vm.runInContext(read('ui/js/protocols/fusion2.js') + '; var rgbZones = {}, rgb = new GigabyteRgb(dev);' + part + '; globalThis.api = { rgbSet, ledLinear };', ctx);
+  const { rgbSet, ledLinear } = ctx.api;
+  // Extrêmes inchangés ; teintes moyennes assombries comme le fait un écran
+  for (const c of [0xffffff, 0x000000, 0xff0000, 0x0000ff]) assert.equal(ledLinear('#' + c.toString(16).padStart(6, '0')), c);
+  assert.equal(ledLinear('#ff2a2a'), 0xff0505);
+  assert.equal(ledLinear('#ff7a00') >> 8 & 255, 50);
+  const p = rgbSet([5, 6, 4], { effect: 1, color: '#ff2a2a' }, true);
+  await Promise.all([p, rgbSet([6], { color: '#0000ff' }, true)]);
+  const cmds = sent.map(b => b[0]);
+  assert.deepEqual(cmds, [0x31, 0x32, 0x25, 0x26, 0x24, 0x20, 0x21, 0x22, 0x23, 0x27, 0x28, 0x31, 0x32, 0x26, 0x28]);
+  assert.deepEqual(sent[2].slice(13, 16), [5, 5, 255]);
+  assert.deepEqual(sent[13].slice(13, 16), [255, 0, 0]);
+});

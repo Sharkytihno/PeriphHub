@@ -1323,18 +1323,30 @@ async function rgbApply(label, fn) {
   }
 }
 
-// Envoie le réglage d'une zone (les modifications rapprochées sont regroupées)
-const rgbTimers = {};
-function rgbSet(idx, patch, now = false) {
-  const z = rgbZones[idx] = { effect: 1, color: '#ffffff', speed: 4, brightness: 255, ...rgbZones[idx], ...patch };
+// Envoie le réglage de plusieurs prises d'un coup. Les modifications rapprochées sont regroupées, et deux
+// envois ne se mélangent jamais (la carte lirait un effet à moitié changé).
+const rgbPending = new Set();
+let rgbTimer = null, rgbQueue = Promise.resolve();
+function rgbSet(ids, patch, now = false) {
+  for (const i of ids) {
+    rgbZones[i] = { effect: 1, color: '#ffffff', speed: 4, brightness: 255, ...rgbZones[i], ...patch };
+    rgbPending.add(i);
+  }
   try { localStorage.setItem('rgbZones', JSON.stringify(rgbZones)); } catch {}
-  clearTimeout(rgbTimers[idx]);
-  const send = () => rgbApply('Éclairage', async () => {
-    await rgb.enableBuiltinEffects();
-    await rgb.setEffect(idx, z);
-    await rgb.apply();
-  });
-  if (now) send(); else rgbTimers[idx] = setTimeout(send, 60);
+  clearTimeout(rgbTimer);
+  const all = ids.length === FUSION2_ZONES.length;
+  const send = () => {
+    const todo = [...rgbPending].map(i => [i, { ...rgbZones[i] }]);
+    rgbPending.clear();
+    if (all) todo.push(...FUSION2_HIDDEN.map(i => [i, { ...rgbZones[ids[0]] }]));
+    return rgbQueue = rgbQueue.then(() => rgbApply('Éclairage', async () => {
+      await rgb.enableBuiltinEffects();
+      for (const [i, z] of todo) await rgb.setEffect(i, z);
+      await rgb.apply();
+    }));
+  };
+  if (now) return send();
+  rgbTimer = setTimeout(send, 60);
 }
 
 // Prises en langage courant ; le nom gravé sur la carte reste écrit à côté pour s'y retrouver
@@ -1352,7 +1364,7 @@ function renderRgb() {
   const ids = FUSION2_ZONES.map(z => z.idx), shown = rgbZone === 'all' ? ids : [rgbZone];
   // Même réglage partout : montré comme tel ; sinon « différent selon les prises »
   const sets = shown.map(i => rgbZones[i]), z = sets[0] && sets.every(s => s && JSON.stringify(s) === JSON.stringify(sets[0])) ? sets[0] : null;
-  const put1 = (patch, now, redraw = true) => { shown.forEach(i => rgbSet(i, patch, now)); if (!rgbDirty) { rgbMark(true); redraw = true; } if (redraw) renderRgb(); };
+  const put1 = (patch, now, redraw = true) => { rgbSet(shown, patch, now); if (!rgbDirty) { rgbMark(true); redraw = true; } if (redraw) renderRgb(); };
   const pickZone = v => { rgbZone = v; renderRgb(); };
   const animated = z && [2, 3, 4, 6].includes(z.effect), colored = z && [1, 2, 3].includes(z.effect);
 
@@ -1373,7 +1385,7 @@ function renderRgb() {
   if (animated) box.append(field('Vitesse', slider(1, 10, 1, 10 - z.speed, '', v => put1({ speed: 10 - v }, true))));
   box.append(rgbDirty ? h('div', { class: 'savebar' },
     h('div', {}, h('strong', {}, 'Garder cet éclairage ?'), h('span', { class: 'muted small' }, 'Sinon, la carte reprend l’ancien au prochain démarrage du PC.')),
-    h('button', { class: 'lg', onclick: () => rgbApply('Éclairage gardé dans la carte', async () => { await rgb.save(); rgbMark(false); }).then(renderRgb) }, 'Garder'))
+    h('button', { class: 'lg', onclick: () => rgbApply('Éclairage gardé dans la carte', async () => { await rgbQueue; await rgb.save(); rgbMark(false); }).then(renderRgb) }, 'Garder'))
     : h('p', { class: 'muted small' }, 'L’éclairage est gardé dans la carte : il reste même sans PeriphHub ni Gigabyte Control Center.'));
   bento(box);
 }

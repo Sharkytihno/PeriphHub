@@ -3,6 +3,13 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.7.2
+
+- **Éclairage des cartes mères Gigabyte** : les changements s'appliquent de nouveau quand la carte acceptait tout sans rien montrer (mode « rythme » ou ancien effet resté actif).
+- **Couleurs fidèles** : le rouge n'est plus rose, l'orange ne tire plus au jaune et le vert n'est plus cyan. Recliquez votre couleur, puis « Garder », pour l'enregistrer corrigée.
+
+*In English: Gigabyte motherboard lighting applies again when the board accepted changes without showing them. LED colors now match the screen: red is no longer pink, orange no longer yellow, green no longer cyan. Pick your color again, then “Keep”, to save the corrected one.*
+
 ## 2.7.1
 
 - **Fenêtre entièrement en verre** : les boutons réduire, agrandir et fermer font partie de l'interface, le contenu défile dessous, et une goutte glisse d'un onglet à l'autre.
