@@ -513,7 +513,7 @@ function drvRender(inst) {
   sec.querySelector('.drvmeta').textContent = [
     s.battery ? (s.battery.label || `Batterie ${s.battery.level} %${s.battery.charging ? ' (en charge)' : ''}`) : null, inst.meta].filter(Boolean).join(' · ');
   const box = sec.querySelector('.drvbody');
-  const rows = [];
+  const rows = [], hz = r => r >= 1000 ? (r / 1000) + ' kHz' : r + ' Hz';
   if (c.dpi && s.dpi != null) {
     const d = c.dpi;
     const selectDpi = v => drvSet(inst, `${v} DPI`, 'dpi', v);
@@ -527,7 +527,7 @@ function drvRender(inst) {
   }
   if (c.rate?.length && s.rate) {
     rows.push(field('Fréquence d’interrogation',
-      segmented(c.rate.map(r => ({ v: r, label: r >= 1000 ? (r / 1000) + ' kHz' : r + ' Hz' })), s.rate, v => drvSet(inst, `${v} Hz`, 'rate', v)),
+      segmented(c.rate.map(r => ({ v: r, label: hz(r) })), s.rate, v => drvSet(inst, `${v} Hz`, 'rate', v)),
       inst.kind === 'souris' ? h('div', { class: 'muted small' }, 'Plus elle est haute, plus le curseur est fluide (et plus la batterie s’use vite).') : null));
   }
   const wheel = [];
@@ -538,7 +538,7 @@ function drvRender(inst) {
   if (c.light && s.light) {
     const l = s.light;
     rows.push(field('Éclairage',
-      segmented(c.light.effects.map(v => ({ v, label: c.light.labels?.[v] || LIGHT_LABEL[v] || v })), l.effect, v => drvSet(inst, 'Éclairage', 'light', { ...l, effect: v })),
+      fxPicker(c.light.effects.map(v => ({ v, label: c.light.labels?.[v] || LIGHT_LABEL[v] || v })), l.effect, l.color, v => drvSet(inst, 'Éclairage', 'light', { ...l, effect: v })),
       c.light.color && l.effect === 'static' ? h('div', { class: 'row-inline' },
         SWATCHES.map(col => h('button', { class: 'swatch' + (col === l.color ? ' on' : ''), style: `background:${col}`, title: col,
           onclick: () => drvSet(inst, 'Couleur', 'light', { ...l, color: col }) })),
@@ -549,7 +549,10 @@ function drvRender(inst) {
   if (!inst.chip) rows.push(...audioEmbedRows(inst.dev));
   if (!rows.length) rows.push(h('p', { class: 'muted' }, 'Aucun réglage reconnu sur ce modèle pour l’instant. Ouvrez un ticket sur GitHub avec le rapport (page Allègement) : c’est comme ça que la prise en charge s’étend.'));
   const o = drvOrigin(inst);
-  box.replaceChildren(...rows,
+  // Appareil dessiné et ses chiffres ; pas pour les pages de réglages de Windows
+  const hero = inst.system ? null : deviceHero(inst.kind, [s.dpi ? ['DPI', String(s.dpi)] : null, s.rate ? ['Fréquence', hz(s.rate)] : null,
+    s.battery && !s.battery.label ? null : s.battery ? ['Batterie', s.battery.label] : null], { battery: s.battery?.level != null ? s.battery : null, glow: s.light && s.light.effect !== 'off' ? s.light.color : '' });
+  box.replaceChildren(...(hero ? [hero] : []), ...rows,
     // replaceChildren écrirait « null » en texte : pas d'élément vide ici
     ...(inst.note ? [h('div', { class: 'notice' }, h('p', { class: 'muted small' }, inst.note))] : []),
     h('div', { class: 'field' }, h('div', { class: 'flabel' }, 'Sécurité'), h('div', { class: 'fctl' },
@@ -561,6 +564,7 @@ function drvRender(inst) {
         typeof selfTestable === 'function' && selfTestable(inst) ? h('button', { class: 'ghost', title: 'Change chaque réglage, vérifie que l’appareil le prend, puis remet la valeur actuelle', onclick: () => selfTestDialog(inst) }, 'Tester cet appareil') : null,
         h('button', { class: 'ghost', title: 'Envoie le diagnostic de cet appareil au développeur, avec ce qui ne marche pas', onclick: () => diagDialog(drvDiagId(inst) || '') }, 'Signaler un problème'),
         h('button', { class: 'ghost', title: 'À coller dans un message (Discord…) pour dire si ça marche ou pas', onclick: () => copyDiag(drvDiagId(inst) || undefined) }, 'Copier le diagnostic')) : null)));
+  bento(box);
 }
 
 // ---------- Accueil ----------

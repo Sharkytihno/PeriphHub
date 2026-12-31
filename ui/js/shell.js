@@ -64,10 +64,12 @@ function showTab(name) {
   document.body.classList.remove('settled');
   clearTimeout(settleTimer);
   settleTimer = setTimeout(() => document.body.classList.add('settled'), 900);
+  const old = document.querySelector('nav button.on'), from = old?.getBoundingClientRect?.();
   for (const b of document.querySelectorAll('nav [data-tab]')) {
     b.classList.toggle('on', b.dataset.tab === name);
     if (b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
+  if (old && old.dataset.tab !== name) liquidMove(document.querySelector(`nav [data-tab="${CSS.escape(name)}"]`), from);
   for (const sec of document.querySelectorAll('main > section')) sec.hidden = sec.id !== name;
   try { localStorage.setItem('tab', name); } catch {}
   if (typeof kbRecord === 'function') { kbRecord(false); msRecord(false); }
@@ -79,6 +81,7 @@ function showTab(name) {
   if (name === 'slim') renderSlim();
   // Températures : lecture immédiate puis toutes les 2 s tant que la page reste ouverte (js/sensors.js)
   if (name === 'temps' && typeof sensorsPoll === 'function') sensorsPoll();
+  if (name === 'programs' && typeof programsOpen === 'function') programsOpen();
   // Optimisation : diagnostic, GPU, Mode Expert et Watchdog (js/tune.js)
   if (name === 'tune' && typeof tuneOpen === 'function') tuneOpen();
   refreshHome();
@@ -1503,7 +1506,7 @@ $('rescan').onclick = rescan;
 
 let optTab = 'general';
 // Ambiances de l'interface (couleurs dans ui/glass.css) : nom et deux couleurs de la pastille
-const AMBIANCE_NAMES = [['orbit', 'Orbite', '#a18bff', '#5fc4ff'], ['ember', 'Braise', '#ffc070', '#e8503c'], ['ocean', 'Océan', '#7fe0ff', '#2a6cf0'],
+const AMBIANCE_NAMES = [['orbit', 'Orbite', '#2f86ff', '#ff9b7d'], ['ember', 'Braise', '#ffc070', '#e8503c'], ['ocean', 'Océan', '#7fe0ff', '#2a6cf0'],
   ['forest', 'Forêt', '#b6f0a8', '#139a78'], ['night', 'Nuit', '#e6e8f0', '#5a5e70']];
 function setOptTab(t) {
   optTab = t;

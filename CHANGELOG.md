@@ -3,6 +3,17 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
+## 2.7.0
+
+- **Fenêtre entièrement en verre** : les boutons réduire, agrandir et fermer font partie de l'interface, le contenu défile dessous, et une goutte glisse d'un onglet à l'autre.
+- **Nouveau logo** et nouvelle ambiance par défaut, bleu nuit et corail. Les quatre autres ambiances restent dans Options → Général.
+- **Pages souris, clavier, casque et manette plus visuelles** : votre appareil est dessiné avec sa batterie et ses réglages en grand, et chaque réglage a sa tuile. Sur la souris, cliquez un bouton du dessin pour le changer.
+- **Éclairage repensé** : choisissez la prise sur le dessin de la carte mère, puis un effet que vous voyez avant de cliquer. « Garder » apparaît en bas de l'écran dès qu'il y a quelque chose à enregistrer.
+- **Optimisation en un clic** : Silencieux, Équilibré, Performance ou D'origine règlent les ventilateurs, et la carte graphique si vous l'avez autorisé. « Tout améliorer » applique d'un coup les réglages de Windows sans risque, et « Tout annuler » remet comme avant.
+- **Nouvelle page Programmes** : désinstallez un ou plusieurs programmes, puis choisissez les restes à supprimer (dossiers, réglages, raccourcis). Les fichiers vont à la corbeille et l'historique permet de tout remettre. Les anti-triche et la sécurité de Windows ne sont jamais touchés.
+
+*In English: the whole window is now glass, including its buttons. New logo and default ambience. Mouse, keyboard, headset and gamepad pages show your device with its battery and settings. Motherboard lighting: pick a header on the drawing, then an effect you can preview. One-click PC modes (Quiet, Balanced, Performance, Original) and “Improve everything”. New Programs page: uninstall programs and choose which leftovers to remove, with history and undo. Anti-cheat software and Windows security are never touched.*
+
 ## 2.6.1
 
 - **On voit toujours quel réglage est actif** : le profil, le mode ou le préréglage en place est coloré, dans tous les onglets.

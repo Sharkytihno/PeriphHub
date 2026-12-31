@@ -151,6 +151,8 @@ async function tuneLoadAll(forceToast = false) {
     tuneUi.diag = diag;
     tuneUi.bench = bench;
     tuneUi.metrics = metrics;
+    // Ventilateurs : une lecture, pour montrer le mode en place
+    if (typeof sensorsPoll === 'function') await sensorsPoll().catch(() => {});
     if (diag?.cpu?.amd_co_offsets?.length) {
       tuneUi.amdCoAll = Math.min(0, Math.max(-50, diag.cpu.amd_co_offsets[0]));
     }
@@ -275,11 +277,9 @@ function renderTier1(body) {
       f.action_id ? h('button', { class: main ? '' : 'ghost', onclick: () => tuneRunFindingAction(f.action_id) }, f.action_label || 'Appliquer') : null));
   const list = (items, first) => h('div', { class: 'tune-list' }, ...items.map((f, i) => line(f, first && i === 0)));
 
-  body.append(h('div', { class: 'tune-head' },
-    h('h3', {}, gains.length ? (gains.length > 1 ? `${gains.length} améliorations possibles` : '1 amélioration possible')
-      : 'Rien à améliorer : votre PC est bien réglé'),
-    h('div', { class: 'muted small' }, [input.cpu_name, tuneSelectedGpu()?.name].filter(Boolean).join(' · '))));
-  if (gains.length) body.append(list(gains, true));
+  const hardware = [input.cpu_name, tuneSelectedGpu()?.name].filter(Boolean).join(' · ');
+  body.append(renderModes(), renderBoost(gains, report.score, hardware));
+  if (gains.length) body.append(list(gains, !boostAuto(gains).length));
   if (tuneUi.guide && ram_guide) body.append(renderBiosGuideCard(ram_guide, true));
   if (watch.length) {
     body.append(h('h3', { class: 'tune-sub' }, 'À surveiller'));

@@ -14,6 +14,10 @@ Pour signaler une faille : voir [SECURITY.md](../SECURITY.md).
 - **Par défaut : aucun service, aucun pilote.** Trois fonctions facultatives en ajoutent, seulement si
   vous les activez (tableau ci-dessous).
 - **Aucune injection** dans d'autres programmes, aucun hook clavier ou souris global.
+- **Page Programmes** (`src-tauri/src/uninstall.rs`) : PeriphHub lance le désinstalleur officiel, puis ne supprime que ce
+  que vous cochez. Avec des droits normaux, seuls les fichiers et réglages de votre compte sont concernés ; les fichiers
+  vont à la corbeille et les réglages sont sauvegardés avant suppression. Les dossiers de Windows, les anti-triche et la
+  sécurité de Windows sont refusés, même s'ils sont demandés. Absente de la version du Microsoft Store.
 - **Jamais de firmware** : PeriphHub n'écrit jamais le micrologiciel d'un appareil, et n'ouvre
   jamais un appareil en mode de mise à jour (chargeur de démarrage, DFU).
 - **Pas de télémétrie.** Rien ne part sans votre accord, sauf la lecture d'un fichier public sur GitHub

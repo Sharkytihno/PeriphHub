@@ -51,6 +51,8 @@ export function literals(src, rust = false) {
     }
     if (rust ? c !== '"' : !'\'"`'.includes(c)) { between += c; continue; }
     let s = '';
+    // Chaîne brute de Rust (r"C:\") : « \ » n'y échappe rien
+    if (rust && src[i - 1] === 'r' && !/\w/.test(src[i - 2])) { const end = src.indexOf('"', i + 1); push(src.slice(i + 1, end)); i = end; continue; }
     for (i++; i < src.length && src[i] !== c; i++) {
       if (src[i] === '\\') {
         i++;
@@ -81,7 +83,8 @@ export const missing = list => [...new Set(list.map(s => s.trim()))]
 // Rapport de diagnostic : lu par le développeur, en français dans toutes les langues
 const noDiag = src => src.replace(/^(async )?function (?:sys|device|global|full|fc|sensors)Diag\([\s\S]*?^\}/gm, '');
 // Jamais affichés, ou traduits par une règle de pluriel (I18N_EN_RE) vérifiée plus bas
-const PASS = new Set(['Français', 'Boîtier ·', 'démarrage auto', 'démarrages auto', 'Branché sur la', '· arrêt :',
+const PASS = new Set(['Français', 'programme sélectionné', 'programmes sélectionnés', 'reste trouvé', 'restes trouvés', 'élément laissé en place', 'éléments laissés en place',
+  'élément remis', 'éléments remis', 'élément supprimé', 'éléments supprimés', 'sélectionné', 'sélectionnés', 'les {} ventilateurs', 'le ventilateur', 'et', '{} sur {}', 'Boîtier ·', 'démarrage auto', 'démarrages auto', 'Branché sur la', '· arrêt :',
   '{} piloté{}', '{} sortie{} sans ventilateur détecté ({})', '{} logiciel{} déjà allégé{} ou inactif{}', '{} appareil{} piloté{} par OpenRGB',
   'Tout marche : {} réglage{} sur {}.', '{} réglage{} sur {} marche{}.', '· ÉCHEC', ', batterie', '· Point chaud {}', 'erreur|', 'Sonde {} · {} · lecture seule · {} s', '· Puce {}', 'erreur|',
   'Capteur $1', 'Emplacement PCIe $1', 'Ventilateur $1', 'Ventilateur $2', 'Ventilateur processeur $3', 'ventilateur(s) de 12 LED', 'Bloc de cœurs $1', 'Carte mère $1', 'Ventilateur boîtier $2', '· éclairage {}', 'Pilote {} · {} · En ce moment :', ') : utilisez « Copier le diagnostic » et envoyez-le vous-même.']);
@@ -102,7 +105,7 @@ test('Anglais : tous les constats, guides et avertissements du moteur d’Optimi
 
 test('Anglais : tous les messages d’erreur du programme sont traduits', () => {
   // Descriptions de services, noms techniques, rapport de diagnostic et essai du matériel envoyés au développeur
-  const inner = /^D:\(A|^(ADLX QueryInterface|jamais ouverte|bloquée : ne répond|pas encore lue|\{\} réussis|PeriphHub n.a pas (pu démarrer|réussi à ouvrir)|branchements et veille|aucun \(relecture|Éclairage RGB de la mémoire|- Connecté à|Températures et ventilateurs pour|en évaluation|PeriphHub déjà lancé en admin|contrôle de compte coupé|réglé sur « Ne jamais|barre-des-taches|mesures-du-pc|Service sécurisé d.optim|Power Limit 95|Remise usine 100|Micro-test CPU|Restauration d.origine 100|data\/[\w-]+\.json invalide|descripteur |ok, descripteur|erreur interne de hidapi|invalide \(0x|introuvable \(\{|rapports fonction|relecture GetFan|branchements seulement|mains libres|veille seulement|verrou bench|Volet machine|Canal : \{|action (service )?inconnue|cible CO vide|Optimisation & Watchdog|MI \{\}|\{\} · \{\} · fil main)/;
+  const inner = /^D:\(A|^(ADLX QueryInterface|jamais ouverte|bloquée : ne répond|pas encore lue|\{\} réussis|PeriphHub n.a pas (pu démarrer|réussi à ouvrir)|branchements et veille|aucun \(relecture|Éclairage RGB de la mémoire|- Connecté à|Températures et ventilateurs pour|en évaluation|PeriphHub déjà lancé en admin|contrôle de compte coupé|réglé sur « Ne jamais|barre-des-taches|mesures-du-pc|Service sécurisé d.optim|Power Limit 95|Remise usine 100|Micro-test CPU|Restauration d.origine 100|data\/[\w-]+\.json invalide|descripteur |ok, descripteur|erreur interne de hidapi|invalide \(0x|introuvable \(\{|rapports fonction|relecture GetFan|branchements seulement|mains libres|veille seulement|verrou bench|Volet machine|Canal : \{|action (service )?inconnue|cible CO vide|Optimisation & Watchdog|SYSTEM\\|\\installer|\{\}-valeur|\{\} : sans programme installé, inutilisé depuis \{\} mois\{\}$|MI \{\}|\{\} · \{\} · fil main)/;
   const out = fs.readdirSync('src-tauri/src').filter(f => f.endsWith('.rs')).flatMap(f => rust('src-tauri/src/' + f));
   assert.deepEqual(missing(out).filter(s => !inner.test(s)), []);
 });
@@ -124,6 +127,8 @@ test('Anglais : les pluriels sont traduits', () => {
     ['3 réglages sur 4 marchent.', '3 of 4 settings work.'], ['Pilote 32.0.1 · 16 GB · En ce moment :', 'Driver 32.0.1 · 16 GB · Right now:'], ['Envoi impossible (x) : utilisez « Copier le diagnostic » et envoyez-le vous-même.', 'Sending failed (x): use “Copy diagnostics” and send them yourself.'],
     ['Batterie 83 % · Sans fil (récepteur, emplacement 1) · firmware U10', 'Battery 83 % · Wireless (receiver, slot 1) · firmware U10'],
     ['1 démarrage auto', '1 auto-start'], ['1 appareil Razer', '1 Razer device'],
+    ['1 programme sélectionné', '1 program selected'], ['2 restes trouvés', '2 leftovers found'], ['31 December 2026 at 10:00 · 6 éléments supprimés', '31 December 2026 at 10:00 · 6 items deleted'],
+    ['4 éléments supprimés · 145 MB', '4 items deleted · 145 MB'], ['4 sélectionnés · 145 MB', '4 selected · 145 MB'], ['1 élément remis · 2 en échec', '1 item put back · 2 failed'], ['Règle les 3 ventilateurs et la carte graphique', 'Sets the 3 fans and the graphics card'],
     ['3 améliorations possibles', '3 possible improvements']]) assert.equal(tr(fr), en);
 });
 

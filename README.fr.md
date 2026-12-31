@@ -28,10 +28,15 @@ dans une seule appli Windows, gratuite et libre.
 - **Voir les températures et régler les ventilateurs** (facultatif).
 - **Trouver des améliorations faciles** (facultatif) : mémoire au ralenti, écran bloqué à 60 Hz, veille USB…
   chacune expliquée en une phrase et réversible.
+- **Désinstaller proprement** : lancer le désinstalleur officiel, puis choisir les restes à supprimer. Tout s'annule en un clic.
 
 | Allègement | Optimisation |
 |---|---|
 | ![Allègement](docs/screenshots/fr-slim.png) | ![Optimisation](docs/screenshots/fr-tune.png) |
+
+| Vos appareils | Programmes |
+|---|---|
+| ![Page souris](docs/screenshots/fr-mouse.png) | ![Programmes](docs/screenshots/fr-programs.png) |
 
 ## Appareils pris en charge
 

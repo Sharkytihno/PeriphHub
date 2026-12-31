@@ -138,6 +138,21 @@ test('Optimisation : le réglage actif est celui relu sur la carte, pas le derni
 });
 
 test('Choix actif : même couleur partout, y compris les boutons isolés', () => {
-  assert.match(read('ui/glass.css'), /\.seg button\.on,[^{]*button\.ghost\.on[^{]*\{ background: var\(--btn\); color: var\(--btnfg\)/);
+  assert.match(read('ui/glass.css'), /button\.ghost\.on[^{]*\{[^}]*background: var\(--btn\)[^}]*color: var\(--btnfg\)/);
   for (const f of ['devices.js', 'drivers/core.js', 'drivers/openrgb.js', 'drivers/steelseries-apex.js']) assert.match(read('ui/js/' + f), /\bchoice\(/);
+});
+
+test('Fenêtre : ses trois boutons existent et ont les droits nécessaires', () => {
+  const html = read('ui/index.html'), caps = read('src-tauri/capabilities/default.json');
+  for (const id of ['winMin', 'winMax', 'winClose']) assert.match(html, new RegExp(`<button id="${id}"[^>]*aria-label=`));
+  for (const p of ['start-dragging', 'minimize', 'toggle-maximize', 'close']) assert.ok(caps.includes('core:window:allow-' + p), p);
+  assert.equal(JSON.parse(read('src-tauri/tauri.conf.json')).app.windows[0].decorations, false);
+});
+
+test('Programmes : la page n’envoie que des identifiants et chaque commande existe', () => {
+  const js = read('ui/js/programs.js'), rs = read('src-tauri/src/uninstall.rs'), main = read('src-tauri/src/main.rs');
+  const cmds = new Set([...js.matchAll(/nativeInvoke\('(\w+)'/g)].map(m => m[1]));
+  assert.ok(cmds.size >= 9);
+  for (const c of cmds) { assert.match(rs, new RegExp(`pub (async )?fn ${c}\\(`)); assert.ok(main.includes('uninstall::' + c), c); }
+  assert.doesNotMatch(js, /nativeInvoke\('\w+', \{[^}]*(path|key|location)/);
 });

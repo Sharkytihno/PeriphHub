@@ -28,10 +28,15 @@ together in one free, open source app for Windows.
 - **See temperatures and control fans** (optional).
 - **Find easy PC improvements** (optional): memory below its rated speed, display stuck at 60 Hz, USB sleep…
   each explained in one sentence and reversible.
+- **Uninstall programs properly**: run the official uninstaller, then choose which leftovers to remove. Undo is one click away.
 
 | Slimming | Optimization |
 |---|---|
 | ![Slimming](docs/screenshots/en-slim.png) | ![Optimization](docs/screenshots/en-tune.png) |
+
+| Your devices | Programs |
+|---|---|
+| ![Mouse page](docs/screenshots/en-mouse.png) | ![Programs](docs/screenshots/en-programs.png) |
 
 ## Supported devices
 

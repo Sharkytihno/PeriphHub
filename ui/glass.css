@@ -8,10 +8,10 @@
 /* ---------- Ambiances : trois lumières de fond et le dégradé des boutons ----------
    --top : couleur du haut de la fenêtre, reprise par la barre de titre de Windows (js/theme.js) */
 :root {
-  --top: #1b1538; --base: #151130; --solid: #1d1836; --float: rgba(30, 25, 56, .74);
-  --l1: rgba(128, 92, 255, .46); --l2: rgba(56, 112, 255, .36); --l3: rgba(34, 190, 238, .24); --l4: rgba(236, 92, 190, .22);
-  --g1: #cbb8ff; --g2: #8fd0ff; --g3: #ff9fd8; --ink: #140f2c;
-  --aur1: rgba(150, 110, 255, .60); --aur2: rgba(70, 150, 255, .50); --aur3: rgba(60, 225, 240, .42); --aurbg: #1a1438;
+  --top: #17233c; --base: #0c121f; --solid: #18202f; --float: rgba(27, 36, 54, .72);
+  --l1: rgba(40, 116, 255, .36); --l2: rgba(24, 168, 190, .24); --l3: rgba(255, 126, 98, .20); --l4: rgba(64, 92, 214, .26);
+  --g1: #2970e6; --g2: #1f62d8; --g3: #ff9b7d; --ink: #ffffff;
+  --aur1: rgba(52, 128, 255, .58); --aur2: rgba(38, 196, 214, .42); --aur3: rgba(255, 146, 114, .50); --aurbg: #131e34;
 }
 :root[data-ambience=ember] {
   --accent: #ff9d6b; --accent2: #ffc48a; --accentfg: #ffc48a; --accentbg: rgba(255, 170, 110, .16);
@@ -43,9 +43,9 @@
 }
 /* Thème clair : verre blanc sur lumières pastel ; texte des boutons toujours sombre sur dégradé clair */
 :root[data-theme=light] {
-  --top: #ebe7fa; --base: #f3f1fb; --solid: #ffffff; --float: rgba(255, 255, 255, .84);
-  --l1: rgba(150, 122, 255, .34); --l2: rgba(110, 160, 255, .32); --l3: rgba(90, 214, 240, .26); --l4: rgba(255, 150, 212, .24);
-  --aur1: rgba(150, 118, 255, .48); --aur2: rgba(96, 164, 255, .44); --aur3: rgba(90, 222, 240, .40); --aurbg: #faf9ff;
+  --top: #e3ebf8; --base: #f1f5fb; --solid: #ffffff; --float: rgba(255, 255, 255, .82);
+  --l1: rgba(110, 168, 255, .36); --l2: rgba(110, 214, 228, .30); --l3: rgba(255, 170, 146, .26); --l4: rgba(140, 164, 255, .24);
+  --aur1: rgba(96, 160, 255, .46); --aur2: rgba(96, 212, 226, .42); --aur3: rgba(255, 164, 138, .46); --aurbg: #f8fbff;
 }
 :root[data-theme=light][data-ambience=ember] {
   --accent: #b0430f; --accent2: #8f340a; --accentfg: #8f340a; --accentbg: rgba(176, 67, 15, .10);
@@ -71,15 +71,18 @@
 /* Matière commune */
 :root {
   --btn: linear-gradient(100deg, var(--g1), var(--g2)); --btn2: linear-gradient(100deg, color-mix(in srgb, var(--g1) 78%, #fff), color-mix(in srgb, var(--g2) 78%, #fff));
-  --btnfg: var(--ink); --btnglow: 0 8px 26px -10px color-mix(in srgb, var(--g2) 75%, transparent);
+  --btnfg: var(--ink); --btnglow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 0 -8px 14px -10px rgba(255, 255, 255, .35), 0 8px 22px -12px color-mix(in srgb, var(--g2) 80%, transparent);
+  --shine: rgba(255, 255, 255, .85); --sheen: rgba(255, 255, 255, .085);
   --hi: rgba(255, 255, 255, .34); --lo: rgba(255, 255, 255, .06); --on: rgba(255, 255, 255, .14);
   --edge: inset 0 1px 0 rgba(255, 255, 255, .15), inset 0 -14px 26px -22px rgba(255, 255, 255, .22);
   --blur: blur(28px) saturate(1.5);
 }
 :root[data-theme=light] {
   --hi: rgba(255, 255, 255, 1); --lo: rgba(255, 255, 255, .5); --on: rgba(255, 255, 255, .92);
-  --edge: inset 0 1px 0 rgba(255, 255, 255, .95);
+  --edge: inset 0 1px 0 rgba(255, 255, 255, .95); --shine: color-mix(in srgb, var(--accent) 55%, #fff); --sheen: rgba(255, 255, 255, .55);
 }
+/* Orbite : bleu franc, texte blanc ; au survol, plus profond (jamais plus clair : le texte doit rester lisible) */
+:root:not([data-ambience]), :root[data-ambience=orbit] { --btn2: linear-gradient(100deg, #2468da, #1a56c4); }
 
 /* ---------- Fond : lumières fixes, plus fortes en haut à gauche ---------- */
 html { background: var(--base); }
@@ -92,26 +95,54 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-even
     radial-gradient(70% 58% at 30% 114%, var(--l4), transparent 80%),
     linear-gradient(var(--top), var(--base) 78%); }
 
-/* Bord de verre : un trait clair en haut à gauche, qui s'éteint, puis revient en bas à droite */
-.pcard, .tile, .card, .vcard, .kpi, .qcard, .hero, .pbody:not(:empty), .xstep, .uitem, .homefoot { position: relative; border-color: transparent; }
-.pcard::before, .tile::before, .card::before, .vcard::before, .kpi::before, .qcard::before, .hero::before, .pbody:not(:empty)::before,
-.xstep::before, .uitem::before, .homefoot::before {
+/* Bord de verre : un trait clair en haut à gauche, qui s'éteint, puis revient en bas à droite. Sous le pointeur
+   (--mx, --my : js/window.js), le bord s'allume et la surface prend un reflet doux. */
+.pcard, .tile, .card, .vcard, .kpi, .qcard, .hero, .bento > .field, .dhero, .mode, .xstep, .uitem, .homefoot, .pbody:not(.bento):not(:empty) { position: relative; border-color: transparent; }
+.pcard::before, .tile::before, .card::before, .vcard::before, .kpi::before, .qcard::before, .hero::before, .bento > .field::before, .dhero::before,
+.mode::before, .xstep::before, .uitem::before, .homefoot::before, .pbody:not(.bento):not(:empty)::before {
   content: ''; position: absolute; inset: -1px; padding: 1px; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(140deg, var(--hi), var(--lo) 32%, var(--lo) 68%, color-mix(in srgb, var(--hi) 62%, transparent));
+  background: radial-gradient(190px circle at var(--mx, -400px) var(--my, -400px), var(--glint, transparent), transparent),
+    linear-gradient(140deg, var(--hi), var(--lo) 32%, var(--lo) 68%, color-mix(in srgb, var(--hi) 62%, transparent));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.pcard:hover, .tile:hover, .card:hover, .vcard:hover, .kpi:hover, .qcard:hover, .hero:hover, .bento > .field:hover, .dhero:hover, .mode:hover, .homefoot:hover { --glint: var(--shine); }
+.pcard::after, .tile:not(.busy)::after, .card::after, .vcard::after, .kpi::after, .qcard::after, .bento > .field::after, .dhero::after, .mode:not(.busy)::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s;
+  background: radial-gradient(260px circle at var(--mx, -400px) var(--my, -400px), var(--sheen), transparent); }
+.pcard:hover::after, .tile:not(.busy):hover::after, .card:hover::after, .vcard:hover::after, .kpi:hover::after, .qcard:hover::after, .bento > .field:hover::after,
+.dhero:hover::after, .mode:not(.busy):hover::after { opacity: 1; }
+
+/* ---------- Fenêtre : nos boutons, dans une capsule de verre (js/window.js) ---------- */
+#winbar { position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 80; display: none; }
+.native #winbar { display: block; }
+.winctl { position: absolute; top: 10px; right: 12px; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--float);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--edge), inset 0 0 0 1px var(--line2), 0 10px 24px -14px rgba(0, 0, 0, .6); transition: opacity .2s; }
+.winctl button { width: 34px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--fg); }
+.winctl button:hover { background: var(--on); box-shadow: var(--edge); }
+.winctl #winClose:hover { background: #d8364d; color: #fff; }
+.winctl svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.winctl .two, .maximized .winctl .one { display: none; }
+.maximized .winctl .two { display: inline; }
+.away .winctl { opacity: .55; }
+.away .winctl:hover { opacity: 1; }
+/* Le contenu se fond sous la barre au lieu d'être coupé net */
+.native main { padding-top: 58px; -webkit-mask: linear-gradient(transparent 4px, #000 52px); mask: linear-gradient(transparent 4px, #000 52px); }
+.native .overlay, .native .modal { padding-top: 54px; }
+.native .dialog, .native .mbox { max-height: calc(100vh - 78px); }
+.native .updbar, .native .pbar { top: -4px; }
 
 /* ---------- Barre latérale : panneau flottant ---------- */
 nav { margin: 10px 0 10px 10px; padding: 18px 12px 12px; border: 1px solid var(--line); border-radius: 26px; background: var(--nav);
   box-shadow: var(--edge), 0 20px 50px -30px rgba(0, 0, 0, .7); scrollbar-width: none; }
 nav::-webkit-scrollbar { display: none; }
 nav button, nav button.on { border-radius: 15px; }
-nav button.on, nav button.on:hover { background: var(--on); box-shadow: var(--edge); }
+nav button.on, nav button.on:hover { background: transparent; box-shadow: none; }
+nav button.on::before { background: var(--on); box-shadow: var(--edge); }
 nav button.on .ic { stroke: var(--accentfg); }
 nav .nl { font-weight: 600; }
 .ngroup { text-transform: none; letter-spacing: 0; font-size: 12.5px; }
 .nfoot { border-top-color: var(--line); }
-.brand .mark { width: 32px; height: 32px; color: var(--accent); }
+.brand .mark { width: 34px; height: 34px; }
 .brand .wm b { color: var(--accentfg); }
 #loadbar { left: 0; }
 
@@ -142,10 +173,16 @@ button.busy:not(.ghost)::after { border-color: color-mix(in srgb, var(--ink) 30%
 .seg, .subtabs { border-radius: 999px; padding: 4px; }
 .seg button, .subtabs button { border-radius: 999px; border-color: transparent; }
 /* Choix actif (profil, mode, préréglage) : toujours coloré, partout pareil */
-.seg button.on, .seg button.on:hover, button.ghost.on, button.ghost.on:hover { background: var(--btn); color: var(--btnfg); border-color: transparent; box-shadow: var(--btnglow); }
+button.ghost.on, button.ghost.on:hover { background: var(--btn); color: var(--btnfg); border-color: transparent; box-shadow: var(--btnglow); }
+/* Dans un groupe de choix, la couleur est une goutte à part (::before) : elle glisse vers le nouveau choix (liquidMove) */
+.seg button, .subtabs button, nav button { position: relative; isolation: isolate; }
+.seg button.on, .seg button.on:hover { background: transparent; color: var(--btnfg); border-color: transparent; box-shadow: none; }
+.seg button.on::before, .subtabs button.on::before, nav button.on::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
+.seg button.on::before { background: var(--btn); box-shadow: var(--btnglow); }
 .seg button.on.busy::after, button.ghost.on.busy::after { border-color: color-mix(in srgb, var(--ink) 30%, transparent); border-top-color: var(--ink); }
 .segnote { align-self: center; padding: 0 10px; font-size: 12px; color: var(--muted); }
-.subtabs button.on { background: var(--on); color: var(--fg); border-color: transparent; box-shadow: var(--edge), 0 4px 14px -8px rgba(0, 0, 0, .5); }
+.subtabs button.on, .subtabs button.on:hover { background: transparent; color: var(--fg); border-color: transparent; box-shadow: none; }
+.subtabs button.on::before { background: var(--on); box-shadow: var(--edge), 0 4px 14px -8px rgba(0, 0, 0, .5); }
 
 /* ---------- Champs, curseurs, interrupteurs ---------- */
 input[type=number], input[type=text], input[type=search], select { border-radius: 13px; }
@@ -173,7 +210,9 @@ svg.curve .pt, svg.fccurve .pt { fill: var(--solid); }
 .xico { border-radius: 50%; }
 .preset, .fan, .temp, .hrow, .gamebar, .eq, .kbd { border-radius: 18px; }
 details.more, details.compact-more { border-radius: 22px; }
-.preset.on, .temp.main { background: var(--accentbg); }
+.temp.main { background: var(--accentbg); }
+.preset.on, .preset.on:hover { background: var(--btn); color: var(--btnfg); border-color: transparent; box-shadow: var(--btnglow); }
+.preset.on .muted { color: inherit; }
 
 /* ---------- Au-dessus du contenu : vrai flou ---------- */
 .toast, .pbar, .updbar { background: var(--float); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--edge), var(--sh2); }
@@ -215,8 +254,9 @@ details.more, details.compact-more { border-radius: 22px; }
 .orbring { position: absolute; inset: 46px; border-radius: 50%; background: conic-gradient(from 210deg, var(--g2), var(--g1), var(--g3), var(--g2));
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 15px), #000 calc(100% - 14px)); mask: radial-gradient(closest-side, transparent calc(100% - 15px), #000 calc(100% - 14px)); }
 .orb::after { content: ''; position: absolute; inset: 22px; border-radius: 50%; z-index: -1; background: radial-gradient(closest-side, color-mix(in srgb, var(--g1) 46%, transparent), transparent); }
-.orb .mark { width: 74px; height: 74px; color: transparent; }
-:root[data-theme=light] .orb .mark { filter: invert(1) hue-rotate(180deg) opacity(.72); }
+.orb .mark { width: 86px; height: 86px; overflow: visible; }
+.orb .mktile { display: none; }
+:root[data-theme=light] .orb .drops { fill: color-mix(in srgb, var(--accent) 78%, #fff); }
 .orbdev { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px; border-radius: 50%; display: grid; place-items: center; color: var(--fg);
   background: color-mix(in srgb, var(--solid) 86%, #fff 6%); border: 1px solid color-mix(in srgb, var(--fg) 24%, transparent); box-shadow: var(--edge), 0 8px 18px -8px rgba(0, 0, 0, .55);
   transform: rotate(var(--a)) translateY(-90px) rotate(calc(-1 * var(--a))); animation: orbin .7s var(--ease) both; }
@@ -229,7 +269,7 @@ body.scanning .orbring { animation: spin 1.6s linear infinite; }
 .ambs { display: flex; flex-wrap: wrap; gap: 10px; }
 .amb { display: grid; justify-items: center; gap: 7px; padding: 10px 12px 9px; min-width: 84px; border-radius: 20px; background: transparent; color: var(--muted); border: 1px solid transparent; font-size: 12.5px; }
 .amb:hover { background: var(--hover); color: var(--fg); }
-.amb.on { background: var(--on); color: var(--fg); box-shadow: var(--edge); }
+.amb.on, .amb.on:hover { background: var(--btn); color: var(--btnfg); box-shadow: var(--btnglow); }
 .amb i { width: 40px; height: 40px; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -6px 12px -4px rgba(0, 0, 0, .3); }
 
 @media (max-width: 1100px) { main { padding: 24px 26px 40px; } }
@@ -242,7 +282,7 @@ body.scanning .orbring { animation: spin 1.6s linear infinite; }
   .pcard.big > button { grid-column: auto; }
   .orb { width: 160px; height: 160px; }
   .orbring { inset: 38px; }
-  .orb .mark { width: 50px; height: 50px; }
+  .orb .mark { width: 62px; height: 62px; }
   .orbdev { width: 34px; height: 34px; margin: -17px; transform: rotate(var(--a)) translateY(-66px) rotate(calc(-1 * var(--a))); animation: none; }
 }
 @media (prefers-reduced-motion: reduce) { .orbdev, body.scanning .orbring { animation: none; } }

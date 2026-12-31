@@ -51,7 +51,7 @@ function createMiniDom() {
   return { byId, h, $: id => byId.get(id) || null };
 }
 
-function loadTuneEnv(invokeImpl) {
+function loadTuneEnv(invokeImpl, extra = {}) {
   const { h, $ } = createMiniDom();
   const toasts = [], timers = [];
   const ctx = {
@@ -71,10 +71,12 @@ function loadTuneEnv(invokeImpl) {
     Array,
     Promise,
     Error,
+    ...extra,
   };
   ctx.globalThis = ctx;
   const code = fs.readFileSync(path.resolve('ui/js/tune.js'), 'utf8');
   vm.runInNewContext(code, ctx, { filename: 'ui/js/tune.js' });
+  vm.runInContext(fs.readFileSync(path.resolve('ui/js/tune-modes.js'), 'utf8') + '\nglobalThis.__modes = { PC_MODES, modeParts, modeActive, modeApply, boostAuto, tuneBoost };', ctx, { filename: 'ui/js/tune-modes.js' });
   return { api: ctx.__tuneTest, $, toasts, timers, ctx };
 }
 
@@ -275,4 +277,58 @@ test('Optimisation : le résultat envoyé ne contient pas l’identifiant propre
   assert.equal(out.gpus[0].pnp_id, 'PCI\\VEN_10DE&DEV_2786&SUBSYS_40961458&REV_A1');
   assert.equal(out.gpus[0].name, 'RTX 4070');
   assert.equal(out.autre, 'gardé');
+});
+
+// ---------- Modes du PC en un clic (ui/js/tune-modes.js) ----------
+
+const GPU_PRESETS = [['Silence-Éco', -40, -20], ['Équilibré', -60, -15], ['Performance', -60, 0]]
+  .map(([label, mv, w]) => ({ label, amd_target: { voltage_offset_mv: mv, power_limit_pct: w }, nvidia_target: { power_limit_pct: 100 + w } }));
+function modesEnv({ accepted = true, fan = 'auto', gpu = { voltage_offset_mv: 0, power_limit_pct: 0 }, findings = [] } = {}) {
+  const calls = [];
+  const env = loadTuneEnv(async (cmd, args) => {
+    calls.push([cmd, args]);
+    if (cmd === 'tune_info') return { privileged_ready: true, state: { disclaimer: accepted ? { tier2_gpu_accepted: true, tier2_version: 2 } : {} }, notices: { tier2: { version: 2 }, tier3: { version: 2 } } };
+    if (cmd === 'tune_diag') return { report: { score: 80, summary: '', findings }, input: {}, gpus: [{ name: 'Carte', vendor: 'amd', tuning_supported: true, amd_current: gpu }], cpu: {}, gpu_presets: GPU_PRESETS };
+    return { ok: true, message: 'ok', verified: true };
+  }, {
+    sensLast: { fan: true, hw: [] }, fcAdlxOn: () => true, fcOutputs: () => [{}, {}], fcUsed: () => true, fcGlobalActive: () => fan,
+    FC_PRESETS: ['Silencieux', 'Équilibré', 'Performance'].map(name => ({ name })), fcApplyGlobal: async p => { calls.push(['ventilateurs', p?.name || 'auto']); }, showTab() {},
+  });
+  return { ...env, calls, modes: env.ctx.__modes };
+}
+
+test('Modes : chaque mode vise un profil de ventilateurs et un préréglage de carte graphique qui existent', () => {
+  const { modes } = modesEnv();
+  const fans = fs.readFileSync('ui/js/fancontrol.js', 'utf8'), gpu = fs.readFileSync('src-tauri/crates/tune-core/src/profiles.rs', 'utf8');
+  for (const m of modes.PC_MODES) {
+    if (m.fan) assert.ok(fans.includes(`{ name: '${m.fan}', pts:`), m.fan);
+    if (m.gpu) assert.ok(gpu.includes(`label: "${m.gpu}"`), m.gpu);
+  }
+});
+
+test('Modes : le mode affiché est lu sur le matériel, jamais supposé', async () => {
+  const active = async o => { const e = modesEnv(o); await e.api.tuneLoadAll(false); return e.modes.modeActive(e.modes.modeParts()); };
+  assert.equal(await active(), 'factory');
+  assert.equal(await active({ fan: 'Performance', gpu: { voltage_offset_mv: -60, power_limit_pct: 0 } }), 'perf');
+  assert.equal(await active({ fan: 'Silencieux' }), 'quiet', 'carte graphique revenue à l’usine après un redémarrage');
+  assert.equal(await active({ fan: 'Silencieux', gpu: { voltage_offset_mv: -60, power_limit_pct: 0 } }), null, 'mélange : réglage personnalisé');
+  assert.equal(await active({ fan: null }), null);
+});
+
+test('Modes : sans avertissement accepté, la carte graphique n’est jamais touchée', async () => {
+  for (const accepted of [false, true]) {
+    const e = modesEnv({ accepted });
+    await e.api.tuneLoadAll(false);
+    await e.modes.modeApply(e.modes.PC_MODES.find(m => m.id === 'quiet'));
+    assert.deepEqual(e.calls.filter(c => c[0] === 'ventilateurs'), [['ventilateurs', 'Silencieux']]);
+    assert.equal(e.calls.some(c => c[0] === 'tune_apply_gpu'), accepted);
+  }
+});
+
+test('Tout améliorer : seulement les réglages de Windows annulables, jamais les guides du BIOS', async () => {
+  const f = (action_id, severity = 'warn') => ({ id: action_id, severity, title: action_id, detail: '', action_id });
+  const e = modesEnv({ findings: [f('fix_usb_epm_off'), f('guide_bios_ram'), f('fix_mouse_accel_off', 'ok')] });
+  await e.api.tuneLoadAll(false);
+  await e.modes.tuneBoost();
+  assert.deepEqual(e.calls.filter(c => c[0] === 'tune_fix_action').map(c => c[1].action), ['fix_usb_epm_off']);
 });

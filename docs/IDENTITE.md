@@ -1,13 +1,19 @@
 # Identité visuelle « Orbit »
 
-Un moyeu (PeriphHub) et trois périphériques en orbite : le logiciel qui relie tout, sans se mettre au milieu.
+Un moyeu (PeriphHub) et des appareils autour : le logiciel qui relie tout, sans se mettre au milieu.
 
 ## Logo
 
 `assets/logo.svg` (source des icônes : `npx tauri icon assets/logo.svg -o src-tauri/icons`).
-Tuile arrondie au dégradé signature, moyeu et satellites blancs, orbite à 55 % d'opacité.
-Taille minimale : 16 px. Ne pas déformer, ne pas recolorer la tuile hors du dégradé.
-Logotype : « Periph » en couleur du texte, « Hub » au dégradé, Segoe UI Variable Display gras.
+Des gouttes blanches qui se rejoignent, sur une tuile bleue éclairée de corail en bas à droite.
+Taille minimale : 16 px. Ne pas déformer, ne pas recolorer la tuile. `ui/index.html` en contient une copie en ligne,
+`ui/favicon.svg` une autre : les trois changent ensemble.
+Logotype : « Periph » en couleur du texte, « Hub » dans la couleur d'accent, Segoe UI Variable Display gras.
+
+## Fenêtre
+
+Pas de cadre Windows (`decorations: false`) : `ui/js/window.js` dessine les trois boutons dans une capsule de verre et
+`#winbar` sert à déplacer la fenêtre. Le contenu défile sous la capsule en s'estompant.
 
 ## Matière : le verre
 
@@ -15,12 +21,19 @@ Des panneaux translucides posés sur une lumière d'ambiance (`ui/glass.css`, ch
 
 - **Fond** : quatre lumières fixes, plus fortes à gauche. La barre de titre de Windows 11 prend la couleur du haut (`--top`).
 - **Bord** : un trait clair en haut à gauche, qui s'éteint puis revient en bas à droite, comme sur une vraie tranche de verre.
-- **Formes** : boutons et onglets en pilule, cartes à 22 px, barre latérale flottante à 26 px.
-- **Boutons pleins** : dégradé clair de l'ambiance, texte toujours sombre (`--ink`). Un seul par écran si possible.
+- **Formes** : boutons et onglets en pilule, cartes de 22 à 30 px, barre latérale flottante à 26 px.
+- **Goutte** : le choix actif glisse d'un onglet à l'autre (`liquidMove`), il n'apparaît pas d'un coup.
+- **Boutons pleins** : dégradé de l'ambiance (`--btn`), texte `--ink`. Le choix actif a toujours cette couleur. Un seul par écran si possible.
 - **Accueil** : aurore à droite, texte à gauche sur fond calme ; chaque appareil connecté est une bulle sur l'orbite.
 
 Le vrai flou (`backdrop-filter`) est réservé à ce qui passe au-dessus du contenu (notifications, fenêtres, bandeaux
 collants) : une carte posée sur un fond déjà doux n'en a pas besoin. Aucune animation permanente au repos.
+
+## Pages d'appareils : le bento
+
+`ui/bento.css` et `ui/js/device-art.js`. En haut, l'appareil dessiné (`deviceHero`) entre sa batterie et ses deux ou trois
+chiffres utiles ; dessous, une tuile par réglage (`bento(box)` choisit les largeurs). Un effet lumineux se choisit sur un
+aperçu (`fxPicker`), jamais dans une liste. Ce qui reste à enregistrer fait apparaître une barre en bas (`.savebar`).
 
 ## Ambiances
 
@@ -29,7 +42,7 @@ Choix dans Options → Général, en sombre comme en clair. Les couleurs vivent 
 
 | Ambiance | Lumière | Boutons |
 |---|---|---|
-| Orbite (par défaut) | violet, bleu, cyan | `#cbb8ff → #8fd0ff` |
+| Orbite (par défaut) | bleu nuit, azur, sarcelle, corail | `#2970e6 → #1f62d8` |
 | Braise | ambre, brique | `#ffd79a → #ff9c84` |
 | Océan | bleu, turquoise | `#a5e6ff → #7fb4ff` |
 | Forêt | émeraude, sarcelle | `#c0f5c6 → #74dfc4` |

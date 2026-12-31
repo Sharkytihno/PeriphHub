@@ -166,10 +166,40 @@ async function apply(label, fn) {
 
 // ---------- Souris ----------
 
+// Goutte de verre : le fond coloré glisse et s'étire de l'ancien choix vers le nouveau. La page est redessinée
+// à chaque réglage, donc on retient l'endroit d'où il part (par groupe de libellés) au moment du clic.
+const seg0 = new Map();
+function liquidMove(el, from) {
+  if (!from || !el?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = el.getBoundingClientRect();
+  if (!to.width || !from.width) return;
+  const dx = from.left - to.left, dy = from.top - to.top, sx = from.width / to.width, sy = from.height / to.height;
+  if (Math.abs(dx) + Math.abs(dy) < 2) return;
+  const far = Math.abs(dx) > Math.abs(dy), long = 1 + Math.min(.6, (far ? Math.abs(dx) / to.width : Math.abs(dy) / to.height) * .3);
+  el.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+    { transform: `translate(${dx * .32}px, ${dy * .32}px) scale(${far ? long : .94}, ${far ? .84 : long})`, offset: .42 },
+    { transform: 'translate(0, 0) scale(.975, 1.05)', offset: .78 },
+    { transform: 'none' },
+  ], { duration: 420, easing: 'cubic-bezier(.3, .7, .2, 1)', pseudoElement: '::before' });
+}
+
 function segmented(options, current, onPick) {
+  const key = options.map(o => o.label).join('|');
+  const was = seg0.get(key);
   // aria-pressed : le choix en cours est annoncé par les lecteurs d'écran (pas seulement par la couleur)
-  return h('div', { class: 'seg', role: 'group' }, options.map(o =>
-    h('button', { class: o.v === current ? 'on' : '', 'aria-pressed': String(o.v === current), onclick: () => o.v !== current && onPick(o.v) }, o.label)));
+  const box = h('div', { class: 'seg', role: 'group' }, options.map(o =>
+    h('button', { class: o.v === current ? 'on' : '', 'aria-pressed': String(o.v === current), onclick: () => {
+      if (o.v === current) return;
+      const on = box.querySelector?.('.on');
+      if (on?.getBoundingClientRect) seg0.set(key, { v: current, rect: on.getBoundingClientRect(), at: Date.now() });
+      return onPick(o.v);
+    } }, o.label)));
+  if (was && was.v !== current && Date.now() - was.at < 5000) {
+    seg0.delete(key);
+    requestAnimationFrame(() => liquidMove(box.querySelector('.on'), was.rect));
+  }
+  return box;
 }
 
 // Bouton de choix isolé (profil, préréglage, couleur…) : coloré tant que c'est lui qui est actif.
@@ -196,13 +226,14 @@ function renderMouse() {
   if (!mouse) return;
   const s = mouse.decode();
   const i = mouse.info;
-  $('mouseMeta').replaceChildren(
-    `Batterie ${i.battery.level} %${i.battery.charging ? ' (en charge)' : ''} · firmware ${i.version}`);
+  $('mouseMeta').textContent = `Firmware ${i.version}`;
+  const hero = art => deviceHero('souris', [['DPI', String(s.dpis[s.currentDpiStage] ?? '—')], ['Fréquence', s.reportRate + ' Hz'], ['Niveau actif', `${s.currentDpiStage + 1} sur ${s.dpiStages}`]], { battery: i.battery, art });
 
   box.append(segmented([{ v: 'settings', label: 'Réglages' }, { v: 'buttons', label: 'Boutons' }], msView, v => {
     msRecord(false); msView = v; try { localStorage.setItem('msView', v); } catch {} renderMouse();
   }));
-  if (msView === 'buttons') return renderMouseButtons(box);
+  if (msView === 'buttons') { renderMouseButtons(box, hero); return bento(box); }
+  box.append(hero());
 
   const dpiRows = [];
   for (let st = 0; st < s.dpiStages; st++) {
@@ -212,7 +243,7 @@ function renderMouse() {
         type: 'number', min: 50, max: 30000, step: 50, value: s.dpis[st],
         onchange: e => apply('DPI niveau ' + (st + 1), () => mouse.setDpi(st, Number(e.target.value))),
       }),
-      h('span', { class: 'muted' }, 'DPI')));
+      h('span', { class: 'muted small' }, 'DPI')));
   }
 
   box.append(
@@ -250,6 +281,7 @@ function renderMouse() {
           onchange: e => apply('Temps de réponse', () => mouse.setDebounce(Number(e.target.value))) }),
         h('span', { class: 'muted' }, 'ms'))),
   );
+  bento(box);
 }
 
 // ----- Boutons de la souris -----
@@ -429,7 +461,7 @@ function msEditor() {
       close));
 }
 
-function renderMouseButtons(box) {
+function renderMouseButtons(box, hero) {
   const rows = SCYROX_BUTTONS.map((name, i) => {
     const b = mouse.button(i);
     const v = msEdit?.i === i ? msEdit.kind : msValue(b);
@@ -439,16 +471,50 @@ function renderMouseButtons(box) {
       v ? null : h('option', { value: '', selected: true }, msLabel(b)),
       MS_SIMPLE.map(g => h('optgroup', { label: g.name }, g.items.map(([val, label]) =>
         h('option', { value: val, selected: val === v }, ['keys', 'macro', 'fire'].includes(val) && val === msValue(b) ? msLabel(b) : label)))));
-    return field(name, h('div', { class: 'row-inline' }, sel,
+    const tile = field(name, h('div', { class: 'row-inline' }, sel,
       ['keys', 'macro', 'fire'].includes(v) && msEdit?.i !== i ? h('button', { class: 'ghost', onclick: () => msPick(i, v) }, 'Modifier') : null,
       isDefault ? null : h('button', { class: 'ghost', title: 'Fonction d’usine', onclick: () => {
         msEdit = null; return apply(`${name} remis d’usine`, () => mouse.resetButton(i));
       } }, 'Remettre d’usine')),
       msEdit?.i === i ? msEditor() : null);
+    tile.dataset && (tile.dataset.b = i);
+    return tile;
   });
-  put(box,
+  put(box, hero(msPickArt(box)),
     h('p', { class: 'muted small' }, 'Chaque bouton peut faire un autre clic, changer le DPI, défiler, piloter la musique, taper un raccourci ou rejouer une macro. C’est enregistré dans la souris.'),
     rows);
+}
+
+// Souris dessinée : cliquer sur un bouton du dessin montre sa tuile et ouvre sa liste
+function msPickArt(box) {
+  const art = deviceArt('souris');
+  art.classList.add('pick');
+  art.removeAttribute('aria-hidden');
+  const tile = i => box.querySelector(`.field[data-b="${i}"]`);
+  for (const z of art.querySelectorAll('[data-hot]')) {
+    const i = Number(z.dataset.hot);
+    z.setAttribute('tabindex', '0');
+    z.setAttribute('role', 'button');
+    z.setAttribute('aria-label', SCYROX_BUTTONS[i]);
+    const go = () => {
+      art.querySelectorAll('.on').forEach(e => e.classList.remove('on'));
+      box.querySelectorAll('.field.sel').forEach(e => e.classList.remove('sel'));
+      z.classList.add('on');
+      const t = tile(i);
+      t.classList.add('sel');
+      t.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      t.querySelector('select').focus({ preventScroll: true });
+    };
+    z.onclick = go;
+    z.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+  }
+  // Et inversement : la tuile survolée allume son bouton sur le dessin
+  box.onpointerover = e => {
+    const b = e.target.closest?.('.field[data-b]')?.dataset.b;
+    art.querySelectorAll('.near').forEach(z => z.classList.remove('near'));
+    if (b != null) art.querySelector(`[data-hot="${b}"]`)?.classList.add('near');
+  };
+  return art;
 }
 
 let connecting = false;
@@ -602,10 +668,19 @@ function renderKeyboard() {
   box.append(segmented([{ v: 'travel', label: 'Course et rapid trigger' }, { v: 'keys', label: 'Touches' },
     { v: 'macros', label: 'Macros' }, { v: 'light', label: 'Éclairage' }],
     kbView, v => { kbRecord(false); kbView = v; try { localStorage.setItem('kbView', v); } catch {} renderKeyboard(); }));
+  if (kbView === 'travel' || kbView === 'light') box.append(kbHero());
   if (kbView === 'keys') renderKbKeys(box);
   else if (kbView === 'macros') renderKbMacros(box);
   else if (kbView === 'light') renderKbLight(box);
   else renderKbTravel(box);
+  bento(box);
+}
+
+function kbHero() {
+  const keys = [...Array(REKT_KEYS).keys()].filter(i => kb.isKey(i));
+  const act = common(keys.map(i => kb.act[i])), rt = keys.filter(i => kb.rt[i]?.on).length;
+  return deviceHero('clavier', [['Activation', act === '' ? 'Au cas par cas' : mmFr(act)], ['Rapid trigger', rt === keys.length ? 'Activé' : rt ? `${rt} touches` : 'Coupé'],
+    ['Macros', String((kb.macros || []).filter(m => m?.length).length)]], { glow: kb.light?.effect ? kb.light.color : '' });
 }
 
 // ----- Réaffectation des touches -----
@@ -681,8 +756,7 @@ function renderKbLight(box) {
   const animated = ![0x00, 0x01, 0x02, 0x1f].includes(l.effect);
   put(box,
     h('h3', { class: 'sect' }, 'Effet'),
-    h('div', { class: 'effects' }, REKT_EFFECTS.filter(e => e.v !== 0x01 || l.effect === 0x01).map(e =>
-      h('button', { class: 'eff' + (e.v === l.effect ? ' on' : ''), onclick: () => kbLightSet({ effect: e.v }, true) }, e.label))),
+    fxPicker(REKT_EFFECTS.filter(e => e.v !== 0x01 || l.effect === 0x01), l.effect, l.color, v => kbLightSet({ effect: v }, true)),
     l.effect ? field('Couleur',
       h('div', { class: 'row-inline' },
         h('input', { type: 'color', value: l.color, oninput: e => kbLightSet({ color: e.target.value }) }),
@@ -1191,7 +1265,9 @@ function renderHeadset() {
       t.micEq ? eqEditor(t.micEqGains, b => thxApply('Égaliseur du micro', 'SetCaptureEQGains', b, { micEqGains: b })) : null),
   );
 
-  box.append(
+  put(box,
+    deviceHero('casque', [['Retour micro', s.sidetone ? 'Activé' : 'Coupé'], ['THX Spatial', t ? (t.spatial ? 'Activé' : 'Coupé') : '—'], ['Égaliseur', RAZER_EQ_PRESETS.find(p => p.v === s.eqPreset)?.label || '—']],
+      { battery: s.battery != null ? { level: s.battery, charging: s.charging } : null }),
     hsProfilesField(),
     h('h3', { class: 'sect' }, 'Son'), ...sound.filter(Boolean),
     h('h3', { class: 'sect' }, 'Micro'), ...mic,
@@ -1199,6 +1275,7 @@ function renderHeadset() {
     field('Arrêt automatique', segmented(RAZER_AUTO_OFF, s.autoOff, v => hsApply('Arrêt automatique', () => hs.setAutoOff(v)))),
     ...audioEmbedRows(hs.dev),
   );
+  bento(box);
 }
 
 async function connectHeadset(dev) {
@@ -1265,36 +1342,68 @@ function rgbSet(idx, patch, now = false) {
   if (now) send(); else rgbTimers[idx] = setTimeout(send, 60);
 }
 
+// Prises en langage courant ; le nom gravé sur la carte reste écrit à côté pour s'y retrouver
+const RGB_ZONE_NAME = { 5: 'Prises ARGB 1 et 3', 6: 'Prise ARGB 2', 4: 'Prise LED 12 V' };
+const RGB_SPOTS = { 5: [[20, 238, 40], [68, 238, 40]], 6: [[150, 238, 40]], 4: [[202, 8, 40]] }; // place sur le dessin (x, y, largeur)
+let rgbZone = 'all'; // zone affichée : « all » ou son numéro
+let rgbDirty = (() => { try { return localStorage.getItem('rgbDirty') === '1'; } catch { return false; } })(); // changé depuis le dernier enregistrement dans la carte
+function rgbMark(on) { rgbDirty = on; try { on ? localStorage.setItem('rgbDirty', '1') : localStorage.removeItem('rgbDirty'); } catch {} }
+
 function renderRgb() {
   const box = $('rgbBody');
   box.replaceChildren();
-  $('rgbMeta').textContent = rgb?.info ? `Contrôleur ${rgb.info.name} · zones de la B650 EAGLE AX` : '';
+  $('rgbMeta').textContent = rgb?.info ? `Contrôleur ${rgb.info.name} · carte B650 EAGLE AX` : '';
   if (!rgb) return;
-  const zoneField = zone => {
-    const z = rgbZones[zone.idx];
-    const animated = z && [2, 3, 4, 6].includes(z.effect);
-    const colored = z && [1, 2, 3].includes(z.effect);
-    return field(h('span', {}, zone.name, h('div', { class: 'muted small' }, zone.desc)),
-      segmented(FUSION2_EFFECTS, z?.effect, v => { rgbSet(zone.idx, { effect: v }, true); renderRgb(); }),
-      !z ? h('div', { class: 'muted small' }, 'Réglage actuel inconnu (choisi dans Gigabyte Control Center). Choisissez un effet pour le remplacer.') : null,
-      colored ? h('div', { class: 'row-inline' },
-        h('input', { type: 'color', value: z.color, oninput: e => rgbSet(zone.idx, { color: e.target.value }) }),
-        RGB_SWATCHES.map(c => h('button', { class: 'swatch' + (c === z.color ? ' on' : ''), style: `background:${c}`, title: c,
-          onclick: () => { rgbSet(zone.idx, { color: c }, true); renderRgb(); } }))) : null,
-      z && z.effect ? h('div', { class: 'lvls' },
-        h('div', { class: 'lvl' }, h('span', { class: 'muted' }, 'Luminosité'),
-          slider(0, 100, 5, Math.round(z.brightness / 2.55), ' %', v => rgbSet(zone.idx, { brightness: Math.round(v * 2.55) }, true))),
-        animated ? h('div', { class: 'lvl' }, h('span', { class: 'muted' }, 'Vitesse'),
-          slider(1, 10, 1, 10 - z.speed, '', v => rgbSet(zone.idx, { speed: 10 - v }, true))) : null) : null);
-  };
+  const ids = FUSION2_ZONES.map(z => z.idx), shown = rgbZone === 'all' ? ids : [rgbZone];
+  // Même réglage partout : montré comme tel ; sinon « différent selon les prises »
+  const sets = shown.map(i => rgbZones[i]), z = sets[0] && sets.every(s => s && JSON.stringify(s) === JSON.stringify(sets[0])) ? sets[0] : null;
+  const put1 = (patch, now, redraw = true) => { shown.forEach(i => rgbSet(i, patch, now)); if (!rgbDirty) { rgbMark(true); redraw = true; } if (redraw) renderRgb(); };
+  const pickZone = v => { rgbZone = v; renderRgb(); };
+  const animated = z && [2, 3, 4, 6].includes(z.effect), colored = z && [1, 2, 3].includes(z.effect);
+
   box.append(
-    h('h3', { class: 'sect' }, 'Zones'),
-    ...FUSION2_ZONES.map(zoneField),
-    h('h3', { class: 'sect' }, 'Garder cet éclairage'),
-    field('Enregistrer dans la carte',
-      h('button', { onclick: () => rgbApply('Enregistrement dans la carte', () => rgb.save()) }, 'Enregistrer'),
-      h('div', { class: 'muted small' }, 'Sans enregistrement, la carte reprend son ancien éclairage au prochain démarrage. Enregistré, il reste actif sans PeriphHub ni Gigabyte Control Center.')),
-  );
+    h('div', { class: 'dhero lit' }, rgbBoardArt(pickZone),
+      h('div', { class: 'litside' },
+        h('h3', {}, 'Que voulez-vous éclairer ?'),
+        h('div', { class: 'zones', role: 'group' }, [['all', 'Tout', 'Toutes les prises ensemble'], ...FUSION2_ZONES.map(q => [q.idx, RGB_ZONE_NAME[q.idx] || q.name, q.name])].map(([v, name, sub]) =>
+          h('button', { class: 'zone' + (v === rgbZone ? ' on' : ''), 'aria-pressed': String(v === rgbZone), onclick: () => pickZone(v) },
+            h('i', { style: `background:${rgbPreview(v === 'all' ? (z && rgbZone === 'all' ? z : null) : rgbZones[v])}` }), h('span', {}, h('strong', {}, name), h('small', {}, sub))))))),
+    field('Effet', fxPicker(FUSION2_EFFECTS, z?.effect, z?.color || '#2a5bff', v => put1({ effect: v }, true)),
+      z ? null : h('div', { class: 'muted small' }, sets.some(Boolean) ? 'Chaque prise a son propre réglage. Choisissez un effet pour les mettre d’accord.'
+        : 'Réglage actuel inconnu (choisi dans Gigabyte Control Center). Choisissez un effet pour le remplacer.')));
+  if (colored) box.append(field('Couleur', h('div', { class: 'row-inline big' },
+    RGB_SWATCHES.map(c => h('button', { class: 'swatch' + (c === z.color ? ' on' : ''), style: `background:${c}`, title: c, onclick: () => put1({ color: c }, true) })),
+    h('input', { type: 'color', value: z.color, title: 'Autre couleur', oninput: e => put1({ color: e.target.value }, false, false), onchange: () => renderRgb() }))));
+  if (z?.effect) box.append(field('Luminosité', slider(0, 100, 5, Math.round(z.brightness / 2.55), ' %', v => put1({ brightness: Math.round(v * 2.55) }, true))));
+  if (animated) box.append(field('Vitesse', slider(1, 10, 1, 10 - z.speed, '', v => put1({ speed: 10 - v }, true))));
+  box.append(rgbDirty ? h('div', { class: 'savebar' },
+    h('div', {}, h('strong', {}, 'Garder cet éclairage ?'), h('span', { class: 'muted small' }, 'Sinon, la carte reprend l’ancien au prochain démarrage du PC.')),
+    h('button', { class: 'lg', onclick: () => rgbApply('Éclairage gardé dans la carte', async () => { await rgb.save(); rgbMark(false); }).then(renderRgb) }, 'Garder'))
+    : h('p', { class: 'muted small' }, 'L’éclairage est gardé dans la carte : il reste même sans PeriphHub ni Gigabyte Control Center.'));
+  bento(box);
+}
+
+// Couleur d'aperçu d'une prise (pastille et dessin)
+function rgbPreview(z) {
+  if (!z) return 'var(--line3)';
+  return !z.effect ? '#0008' : [4, 6].includes(z.effect) ? 'linear-gradient(90deg, #ff4d4d, #ffb02e, #38d86b, #22b8f0, #6a5cff, #ff4fb0)' : z.color;
+}
+
+function rgbBoardArt(pickZone) {
+  const art = deviceArt('carte'), svg = art.querySelector?.('svg');
+  if (!svg) return art;
+  art.classList.add('pick');
+  art.removeAttribute('aria-hidden');
+  const NS = 'http://www.w3.org/2000/svg';
+  for (const q of FUSION2_ZONES) for (const [x, y, w] of RGB_SPOTS[q.idx] || []) {
+    const z = rgbZones[q.idx], r = document.createElementNS(NS, 'rect');
+    for (const [k, v] of Object.entries({ x, y, width: w, height: 14, rx: 7, class: 'hot part spot' + (rgbZone === 'all' || rgbZone === q.idx ? ' on' : ''), role: 'button', tabindex: 0, 'aria-label': RGB_ZONE_NAME[q.idx] || q.name })) r.setAttribute(k, v);
+    if (z?.effect) { r.style.setProperty('--spot', [4, 6].includes(z.effect) ? '#22b8f0' : z.color); r.classList.add('lighted'); }
+    r.onclick = () => pickZone(q.idx);
+    r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickZone(q.idx); } };
+    svg.append(r);
+  }
+  return art;
 }
 
 async function connectRgb(dev) {

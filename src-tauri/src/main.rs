@@ -34,6 +34,7 @@ mod usage;
 mod thx;
 mod toast;
 mod tune;
+mod uninstall;
 mod update;
 mod vendors;
 mod watchdog;
@@ -680,6 +681,7 @@ fn main() {
         .manage(hid::Hid::default())
         .manage(ThxWorker::new())
         .manage(gpu_fans::GpuFans::default())
+        .manage(uninstall::Uninstaller::default())
         .manage(tune::BenchManager::default())
         .manage(tune::DisplayRevertGuard::default())
         .setup(move |app| {
@@ -790,6 +792,17 @@ fn main() {
             slim_journal,
             ui_log,
             report_device,
+            uninstall::prog_store,
+            uninstall::prog_list,
+            uninstall::prog_icons,
+            uninstall::prog_exists,
+            uninstall::prog_uninstall,
+            uninstall::prog_scan,
+            uninstall::prog_orphans,
+            uninstall::prog_history,
+            uninstall::prog_undo,
+            uninstall::prog_reveal,
+            uninstall::prog_clean,
             system::sys_info,
             system::uac_info,
             background::bg_set,

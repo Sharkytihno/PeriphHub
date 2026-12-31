@@ -3,29 +3,29 @@
 :root {
   /* Surfaces translucides : la lumière du fond (glass.css) passe au travers.
      Orange = mémoire prise par les logiciels de marque, vert = gagné / tout va bien. */
-  --accent: #a18bff; --accent2: #c2b3ff; --accentfg: #cbbdff; --accentbg: rgba(161, 139, 255, .18);
+  --accent: #5b9dff; --accent2: #8dbbff; --accentfg: #a9ccff; --accentbg: rgba(91, 157, 255, .17);
   --cost: #ffb37a; --costbg: rgba(255, 170, 100, .16);
   --nav: rgba(255, 255, 255, .055); --card: rgba(255, 255, 255, .065); --card2: rgba(255, 255, 255, .07); --hover: rgba(255, 255, 255, .105); --inset: rgba(0, 0, 0, .24);
-  --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .15); --line3: rgba(255, 255, 255, .28); --fg: #f8f7fc; --muted: #c2bfce; --faint: #aaa7b8;
+  --line: rgba(255, 255, 255, .10); --line2: rgba(255, 255, 255, .15); --line3: rgba(255, 255, 255, .28); --fg: #f6f8fc; --muted: #bcc3d0; --faint: #a3abba;
   --ok: #62e0a8; --okbg: rgba(80, 220, 160, .15); --err: #ff8a95; --errbg: rgba(255, 99, 112, .17);
   --warn: #ffc56b; --warnbg: rgba(255, 190, 90, .16); --info: #86c5ff;
-  --sh1: 0 14px 34px -24px rgba(0, 0, 0, .7); --sh2: 0 24px 60px -18px rgba(0, 0, 0, .65); --overlay: rgba(6, 4, 14, .5);
-  --thumb: #fff; --key1: rgba(255, 255, 255, .13); --key2: rgba(255, 255, 255, .06); --keysel1: rgba(161, 139, 255, .42); --keysel2: rgba(161, 139, 255, .24); --grid: rgba(255, 255, 255, .08);
+  --sh1: 0 14px 34px -24px rgba(0, 0, 0, .7); --sh2: 0 24px 60px -18px rgba(0, 0, 0, .65); --overlay: rgba(4, 7, 14, .5);
+  --thumb: #fff; --key1: rgba(255, 255, 255, .13); --key2: rgba(255, 255, 255, .06); --keysel1: color-mix(in srgb, var(--accent) 42%, transparent); --keysel2: color-mix(in srgb, var(--accent) 24%, transparent); --grid: rgba(255, 255, 255, .08);
   --avl: 22%; --avt: 72%; --scroll: rgba(255, 255, 255, .2);
   --r: 22px; --rs: 14px;
   --ease: cubic-bezier(.2, .8, .2, 1); --bounce: cubic-bezier(.34, 1.56, .64, 1);
   color-scheme: dark;
 }
 :root[data-theme=light] {
-  --accent: #5b46d9; --accent2: #4733b8; --accentfg: #4733b8; --accentbg: rgba(91, 70, 217, .11);
+  --accent: #1559c9; --accent2: #0f459e; --accentfg: #0f459e; --accentbg: rgba(21, 89, 201, .10);
   --cost: #a84a08; --costbg: rgba(229, 115, 28, .13);
-  --nav: rgba(255, 255, 255, .58); --card: rgba(255, 255, 255, .66); --card2: rgba(255, 255, 255, .62); --hover: rgba(255, 255, 255, .92); --inset: rgba(40, 32, 80, .06);
-  --line: rgba(50, 40, 90, .10); --line2: rgba(50, 40, 90, .16); --line3: rgba(50, 40, 90, .30); --fg: #1a1826; --muted: #55525f; --faint: #615e6c;
+  --nav: rgba(255, 255, 255, .58); --card: rgba(255, 255, 255, .66); --card2: rgba(255, 255, 255, .62); --hover: rgba(255, 255, 255, .92); --inset: rgba(24, 40, 80, .06);
+  --line: rgba(28, 44, 84, .10); --line2: rgba(28, 44, 84, .16); --line3: rgba(28, 44, 84, .30); --fg: #141a26; --muted: #4d5564; --faint: #596172;
   --ok: #0b6a40; --okbg: rgba(19, 138, 85, .13); --err: #bf2238; --errbg: rgba(212, 47, 67, .11);
   --warn: #8a5200; --warnbg: rgba(214, 140, 20, .16); --info: #0a5fa8;
-  --sh1: 0 14px 34px -26px rgba(50, 36, 110, .5); --sh2: 0 24px 60px -20px rgba(50, 36, 110, .38); --overlay: rgba(60, 52, 90, .26);
-  --thumb: #fff; --key1: #ffffff; --key2: rgba(255, 255, 255, .6); --keysel1: rgba(91, 70, 217, .24); --keysel2: rgba(91, 70, 217, .14); --grid: rgba(0, 0, 0, .06);
-  --avl: 92%; --avt: 38%; --scroll: rgba(50, 40, 90, .22);
+  --sh1: 0 14px 34px -26px rgba(24, 44, 100, .5); --sh2: 0 24px 60px -20px rgba(24, 44, 100, .38); --overlay: rgba(40, 54, 84, .26);
+  --thumb: #fff; --key1: #ffffff; --key2: rgba(255, 255, 255, .6); --keysel1: color-mix(in srgb, var(--accent) 24%, transparent); --keysel2: color-mix(in srgb, var(--accent) 14%, transparent); --grid: rgba(0, 0, 0, .06);
+  --avl: 92%; --avt: 38%; --scroll: rgba(28, 44, 84, .22);
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -166,7 +166,6 @@ h3.sect:first-child { margin-top: 16px; }
 .dpi.active .dot { background: var(--btn); border-color: var(--btn); color: #fff; }
 
 /* ---------- Clavier ---------- */
-#kbBody > p { margin: 10px 0 12px; }
 .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 12px 0; }
 .preset { background: var(--card2); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; padding: 13px 15px; display: grid; gap: 3px; text-align: left; font-weight: 400; }
 .preset strong { font-size: 15px; }
@@ -314,8 +313,10 @@ a { color: var(--info); }
 .pbar { position: sticky; top: -28px; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
   margin: -4px 0 12px; padding: 10px 12px 10px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--accent); box-shadow: var(--sh2); }
 .plist { display: grid; gap: 1px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 4px; box-shadow: var(--sh1); }
-.prow { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto 86px 72px 22px; gap: 12px; align-items: center; text-align: left;
-  background: transparent; color: var(--fg); border: 1px solid transparent; border-radius: 10px; padding: 8px 12px; font-weight: 400; }
+.prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; padding-right: 10px; border-radius: 16px; }
+.popen { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto 86px 72px; gap: 14px; align-items: center; text-align: left; padding: 9px 12px; background: none; box-shadow: none; border: 0; color: var(--fg); font-weight: 400; border-radius: 16px; }
+.popen:hover { background: none; }
+.prow.locked .popen { opacity: .6; }
 .prow:hover { background: var(--hover); }
 .prow.sel { background: var(--accentbg); }
 .pcheck { width: 22px; height: 22px; padding: 0; border-radius: 7px; border: 1.5px solid var(--line3); background: var(--card); display: grid; place-items: center;
@@ -400,7 +401,7 @@ a { color: var(--info); }
   .uitem { grid-template-columns: auto 1fr; }
   .uact { grid-column: 1 / -1; justify-content: flex-start; }
   .pbody:not(:empty) { padding: 4px 14px 12px; }
-  .prow { grid-template-columns: 38px minmax(0, 1fr) 72px 22px; }
+  .popen { grid-template-columns: 42px minmax(0, 1fr) 72px; }
   .prow .pchips, .prow .pdate { display: none; }
   .pbar { top: -18px; }
 }
@@ -551,11 +552,11 @@ h1, h2, h3, .brand, .hvalue, .tname, .vname, .wdone .big, .pctitle { font-family
 h2 { font-size: 26px; letter-spacing: -.02em; }
 .phead { margin-bottom: 22px; }
 
-/* Logo : carré plein, sans dégradé */
-.brand .mark { width: 30px; height: 30px; flex: none; color: var(--accent); }
-.brand .mark .orbit { transform-origin: 32px 32px; transition: transform .8s var(--ease); }
+/* Logo : gouttes de verre qui se rejoignent (assets/logo.svg) */
+.brand .mark { width: 30px; height: 30px; flex: none; }
+.brand .mark .drops { transform-origin: 32px 32px; transition: transform .8s var(--ease); }
 .brand:hover .mark .orbit { transform: rotate(120deg); }
-body.scanning .brand .mark .orbit { animation: orbit 1.6s linear infinite; }
+body.scanning .brand .mark .drops { animation: orbit 1.6s linear infinite; }
 @keyframes orbit { to { transform: rotate(360deg); } }
 .brand .wm { font-weight: 700; font-size: 16px; line-height: 1.2; letter-spacing: -.02em; }
 .brand .wm b { font-weight: 700; color: var(--accent); }
@@ -698,7 +699,7 @@ main > section { animation: pagein .26s var(--ease); }
 
 @media (max-width: 760px) { .pcard { grid-template-columns: auto minmax(0, 1fr); } .pcard > button { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) {
-  .tiles > *, .vcards > *, .devlist > *, main > section, .brand .mark .orbit, .htrack > i, .meter > i, .pcard, .xstep,
+  .tiles > *, .vcards > *, .devlist > *, main > section, .brand .mark .drops, .htrack > i, .meter > i, .pcard, .xstep,
   .tile.live .tstate .led, #loadbar::before, .pbar-ind::before, .check *, .wdone *, .prog > i { animation: none !important; transition: none !important; }
   .check circle, .check path { stroke-dashoffset: 0; }
 }

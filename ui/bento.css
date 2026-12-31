@@ -1,0 +1,184 @@
+/* PeriphHub — pages d'appareils en « bento » (js/device-art.js) : dessins, tuiles, effets lumineux, barre d'enregistrement */
+
+.pbody.bento:not(:empty) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; }
+.bento > * { grid-column: 1 / -1; margin: 0; }
+.bento > .seg { margin: 0; justify-self: start; }
+.bento > h3.sect + p { margin-top: -8px; }
+.bento > p { padding: 0 6px; }
+.bento > h3.sect, .bento > h3.sect:first-child { margin: 12px 6px 0; padding: 0; border: 0; font-size: 17px; font-weight: 700; letter-spacing: -.02em; color: var(--fg); }
+.bento > .field { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 18px 20px; border-radius: 24px; background: var(--card); box-shadow: var(--sh1); min-width: 0; }
+.bento > .field.b2 { grid-column: span 2; }
+.bento > .field.b3 { grid-column: span 3; }
+.bento > .field .flabel { padding: 0; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; }
+.bento > .field .fctl { flex: 1; align-content: start; justify-items: stretch; }
+.bento > .field .fctl > * { justify-self: start; }
+.bento > .field .fctl > .row-inline:has(input[type=range]), .bento > .field .fctl > .fxs, .bento > .field .fctl > .stack, .bento > .field .fctl > .eq, .bento > .field .fctl > .lvls, .bento > .field .fctl > .toggles { justify-self: stretch; }
+.bento > .field .row-inline > input[type=range] { flex: 1; width: auto; max-width: none; }
+.bento .lvl { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); }
+.bento .lvl input[type=range] { flex: 1 1 220px; }
+.bento .eq { justify-content: space-between; border: 0; border-radius: 18px; padding: 14px 12px 10px; }
+.bento > .row-inline { padding: 0 4px; }
+.bento .kbd { margin: 0; border: 0; border-radius: 24px; padding: 16px; }
+.bento .presets { margin: 0; }
+.bento > .notice { padding: 0 6px; }
+
+/* Appareil dessiné, entouré de ses chiffres */
+.dhero { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; min-height: 236px; padding: 20px 34px; border-radius: 30px; background:
+  radial-gradient(46% 78% at 50% 56%, color-mix(in srgb, var(--accent) 20%, transparent), transparent), var(--card); box-shadow: var(--sh1); }
+.dleft { justify-self: start; }
+.dright { justify-self: end; display: grid; gap: 14px; text-align: right; }
+.dstat { display: grid; }
+.dstat strong { font: 700 25px/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.dstat span { font-size: 12.5px; color: var(--muted); }
+.dleft .dstat strong { font-size: 32px; }
+.ring { position: relative; width: 116px; height: 116px; display: grid; place-content: center; justify-items: center; }
+.ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--line2) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 10px), #000 calc(100% - 9px)); mask: radial-gradient(closest-side, transparent calc(100% - 10px), #000 calc(100% - 9px)); }
+.ring strong { font: 700 29px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ring small { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+.ring span { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+.art { --glow: var(--accent); display: grid; place-items: center; }
+.art svg { display: block; width: auto; height: 206px; max-width: 100%; overflow: visible; }
+.art-clavier svg { height: auto; width: 350px; }
+.art-manette svg, .art-casque svg { height: 190px; }
+.art .s1 { stop-color: #fff; stop-opacity: .34; } .art .s2 { stop-color: #fff; stop-opacity: .10; } .art .s3 { stop-color: #fff; stop-opacity: .20; }
+.art .g1 { stop-color: #fff; stop-opacity: .34; } .art .g2 { stop-color: #fff; stop-opacity: 0; }
+.art .shell { stroke: rgba(255, 255, 255, .42); stroke-width: 1.4; }
+.art .seam, .art .slot { fill: none; stroke: rgba(255, 255, 255, .3); stroke-width: 1.4; stroke-linecap: round; }
+.art .slot { stroke-width: 5; stroke: rgba(255, 255, 255, .16); }
+.art .part { fill: rgba(255, 255, 255, .14); stroke: rgba(255, 255, 255, .38); stroke-width: 1.3; }
+.art .part.dim { fill: rgba(255, 255, 255, .08); stroke-opacity: .5; }
+.art .band { fill: none; stroke: rgba(255, 255, 255, .5); stroke-width: 9; stroke-linecap: round; }
+.art .band.in { stroke: rgba(255, 255, 255, .16); stroke-width: 7; }
+.art .mic { fill: none; stroke: rgba(255, 255, 255, .42); stroke-width: 4; stroke-linecap: round; }
+.art .glow { fill: var(--glow); opacity: .5; filter: blur(13px); }
+.art .lightline { fill: none; stroke: var(--glow); stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 6px var(--glow)); }
+.art .cap { fill: color-mix(in srgb, var(--glow) 26%, rgba(255, 255, 255, .12)); stroke: rgba(255, 255, 255, .22); stroke-width: 1; }
+.art .hot:not(.part) { fill: transparent; }
+.art-icone { width: 150px; height: 150px; border-radius: 50%; background: linear-gradient(140deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .06) 50%, rgba(255, 255, 255, .16)); box-shadow: var(--edge), inset 0 0 0 1px var(--line2), 0 24px 40px -24px var(--glow); }
+.art-icone svg, .art-icone .ic { width: 68px; height: 68px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-theme=light] .art .s1 { stop-color: #fff; stop-opacity: 1; } :root[data-theme=light] .art .s2 { stop-color: #dfe8f5; stop-opacity: .9; } :root[data-theme=light] .art .s3 { stop-color: #c6d4ea; stop-opacity: .9; }
+:root[data-theme=light] .art .g1 { stop-opacity: .9; }
+:root[data-theme=light] .art .shell, :root[data-theme=light] .art .part { stroke: rgba(40, 66, 120, .34); }
+:root[data-theme=light] .art .part { fill: rgba(255, 255, 255, .8); }
+:root[data-theme=light] .art .seam, :root[data-theme=light] .art .slot, :root[data-theme=light] .art .mic { stroke: rgba(40, 66, 120, .3); }
+:root[data-theme=light] .art .band { stroke: #b4c4de; } :root[data-theme=light] .art .band.in { stroke: #dbe4f1; }
+:root[data-theme=light] .art .cap { fill: color-mix(in srgb, var(--glow) 20%, #fff); stroke: rgba(40, 66, 120, .22); }
+
+/* Niveaux de DPI côte à côte */
+.bento .dpis { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; width: 100%; }
+.bento .dpi { flex: 1 1 150px; max-width: 240px; gap: 8px; padding: 8px 12px 8px 8px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); }
+.bento .dpi.active { background: var(--accentbg); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.bento .dpi input { flex: 1; width: 0; min-width: 56px; background: transparent; border-color: transparent; font-weight: 650; }
+.row-inline.big { gap: 12px; }
+.row-inline.big .swatch { width: 38px; height: 38px; }
+.row-inline.big input[type=color] { width: 54px; height: 38px; }
+
+/* Éclairage : la carte dessinée à gauche, les prises à droite */
+.dhero.lit { grid-template-columns: auto minmax(0, 1fr); gap: 34px; }
+.art-carte svg { height: 230px; }
+.art .spot { stroke: rgba(255, 255, 255, .6); }
+.pick .hot.spot.on { stroke: #fff; stroke-width: 2.4; fill: rgba(255, 255, 255, .22); }
+.art .spot.lighted, .pick .hot.spot.lighted.on, .pick .hot.spot.lighted:hover { fill: var(--spot); filter: drop-shadow(0 0 9px var(--spot)); }
+.litside { display: grid; gap: 12px; }
+.litside h3 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+.zones { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.zone { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: var(--card2); border: 1px solid var(--line); color: var(--fg); text-align: left; font-weight: 400; }
+.zone:hover { background: var(--hover); }
+.zone.on, .zone.on:hover { background: var(--btn); color: var(--btnfg); border-color: transparent; box-shadow: var(--btnglow); }
+.zone i { width: 26px; height: 26px; flex: none; border-radius: 50%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 0 0 2px color-mix(in srgb, currentColor 40%, transparent); }
+.zone span { display: grid; line-height: 1.3; min-width: 0; }
+.zone small { opacity: .8; font-size: 12px; }
+
+/* Dessin sur lequel on clique (boutons de la souris, prises de la carte mère) */
+.pick .hot { cursor: pointer; transition: fill .15s, stroke .15s; }
+.pick .hot:hover, .pick .hot.near { fill: color-mix(in srgb, var(--accent) 40%, transparent); }
+.pick .hot.on { fill: color-mix(in srgb, var(--accent) 72%, transparent); stroke: var(--accent2); }
+.pick .hot:focus-visible { outline: none; stroke: var(--accent2); stroke-width: 3; }
+.bento > .field.sel { background: var(--accentbg); }
+
+/* ---------- Effets lumineux : tuiles avec aperçu ---------- */
+.fxs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; width: 100%; }
+.fx { display: grid; gap: 8px; padding: 8px 8px 9px; border-radius: 18px; background: var(--card2); color: var(--fg); border: 1px solid var(--line); font-weight: 550; font-size: 13px; text-align: center; }
+.fx:hover { background: var(--hover); border-color: var(--line2); }
+.fx.on, .fx.on:hover { background: var(--btn); color: var(--btnfg); border-color: transparent; box-shadow: var(--btnglow); }
+.fx i { display: block; height: 38px; border-radius: 12px; background: var(--fx); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -10px 16px -10px rgba(0, 0, 0, .35); background-size: 100% 100%; }
+.fx .fx-off { background: rgba(0, 0, 0, .34); box-shadow: inset 0 0 0 1px var(--line2); }
+.fx .fx-breath { background: radial-gradient(90% 120% at 50% 50%, var(--fx), color-mix(in srgb, var(--fx) 18%, #0b0f18)); }
+.fx .fx-blink { background: repeating-linear-gradient(90deg, var(--fx) 0 16px, color-mix(in srgb, var(--fx) 16%, #0b0f18) 16px 26px); }
+.fx .fx-cycle, .fx .fx-wave, .fx .fx-mix, .fx .fx-spin { background: linear-gradient(90deg, #ff4d4d, #ffb02e, #38d86b, #22b8f0, #6a5cff, #ff4fb0, #ff4d4d); background-size: 200% 100%; }
+.fx .fx-cycle { background-size: 420% 100%; }
+.fx .fx-spin { background: conic-gradient(#ff4d4d, #ffb02e, #38d86b, #22b8f0, #6a5cff, #ff4fb0, #ff4d4d); }
+.fx .fx-mix { background: radial-gradient(12px 12px at 22% 34%, #fff8, transparent), radial-gradient(18px 18px at 66% 60%, var(--fx), transparent), radial-gradient(14px 14px at 88% 26%, #ff9b7d, transparent), #1c2740; }
+.fx:hover .fx-breath { animation: fxbreath 1.6s ease-in-out infinite; }
+.fx:hover .fx-blink { animation: fxbreath .5s steps(2) infinite; }
+.fx:hover .fx-cycle, .fx:hover .fx-wave { animation: fxmove 2s linear infinite; }
+@keyframes fxbreath { 50% { opacity: .25; } }
+@keyframes fxmove { to { background-position: 200% 0; } }
+
+/* ---------- Optimisation : modes du PC et améliorations en un clic (js/tune-modes.js) ---------- */
+.modes { display: grid; gap: 14px; margin-bottom: 18px; }
+.modes .bhead { padding: 0 4px; }
+.modegrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.mode { display: grid; justify-items: start; align-content: start; gap: 6px; padding: 18px; min-height: 196px; border-radius: 26px; background: var(--card); color: var(--fg); text-align: left; font-weight: 400; box-shadow: var(--sh1); }
+.mode:hover { background: var(--hover); }
+.mode:disabled { opacity: .55; }
+.micon { width: 46px; height: 46px; margin-bottom: 6px; display: grid; place-items: center; border-radius: 50%; background: var(--accentbg); color: var(--accentfg); box-shadow: var(--edge); }
+.micon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mode strong { font: 700 18px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; }
+.mdesc { font-size: 13px; line-height: 1.42; color: var(--muted); }
+.mtag { align-self: end; margin-top: auto; font-size: 12.5px; font-weight: 650; color: var(--accentfg); }
+.mode { grid-template-rows: auto auto auto 1fr; }
+.mode.on, .mode.on:hover { background: var(--btn); color: var(--btnfg); box-shadow: var(--btnglow); }
+.mode.on .mdesc, .mode.on .mtag { color: inherit; }
+.mode.on .micon { background: color-mix(in srgb, currentColor 18%, transparent); color: inherit; }
+.modenote { padding: 0 4px; }
+.modeoff { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.modeoff h3 { margin: 0 0 3px; font-size: 17px; }
+.dhero.boost { grid-template-columns: auto minmax(0, 1fr) auto; min-height: 0; padding: 22px 26px; margin-bottom: 14px; gap: 24px; }
+.boost .ring { width: 92px; height: 92px; }
+.boosttxt { display: grid; gap: 3px; }
+.boosttxt h3 { margin: 0 0 2px; font-size: 20px; letter-spacing: -.02em; }
+
+/* ---------- Programmes (js/programs.js) ---------- */
+.ptiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.ptile { display: flex; align-items: center; gap: 16px; padding: 18px 20px; min-height: 92px; border-radius: 26px; background: var(--card); color: var(--fg); text-align: left; font-weight: 400; box-shadow: var(--sh1); }
+button.ptile:hover { background: var(--hover); }
+.ptile .pav { border-radius: 50%; background: var(--accentbg); color: var(--accentfg); box-shadow: var(--edge); }
+.ptxt { display: grid; gap: 2px; min-width: 0; }
+.ptile strong { font-size: 16px; letter-spacing: -.01em; }
+.pcount b { font: 700 44px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.pav { width: 42px; height: 42px; border-radius: 13px; }
+.pav.pic { padding: 4px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); }
+.plist { border-radius: 26px; padding: 8px; margin-bottom: 16px; }
+.mlead { margin: 0; line-height: 1.5; }
+.mopts summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+.mopts > :not(summary) { margin-top: 12px; }
+
+/* Barre qui flotte en bas tant que quelque chose reste à enregistrer */
+.savebar { position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px 12px 12px 22px; border-radius: 26px;
+  background: color-mix(in srgb, var(--solid) 92%, transparent); -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); box-shadow: var(--edge), inset 0 0 0 1px var(--line2), var(--sh2); animation: rise .35s var(--ease) both; }
+.savebar strong { display: block; }
+
+@media (max-width: 960px) {
+  .pcount { grid-column: 1 / -1; min-height: 0; }
+  .modegrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mode { min-height: 0; }
+  .bento > .field.b2 { grid-column: span 3; }
+  .bento > .field.b2:nth-last-child(1 of .b2):nth-child(odd of .b2) { grid-column: 1 / -1; }
+  .dhero { gap: 16px; padding: 18px 22px; min-height: 0; }
+}
+@media (max-width: 800px) {
+  .bento > .field.b2, .bento > .field.b3 { grid-column: 1 / -1; }
+  .dhero { grid-template-columns: auto minmax(0, 1fr); }
+  .dhero:not(.lit) .art { grid-row: span 2; }
+  .dhero.lit { grid-template-columns: 1fr; }
+  .dhero.boost { grid-template-columns: auto minmax(0, 1fr); }
+  .boost > button { grid-column: 1 / -1; }
+  .dleft, .dright { justify-self: start; text-align: left; }
+  .dright { grid-auto-flow: column; gap: 20px; }
+  .art svg { height: 150px; } .art-clavier svg { width: 230px; height: auto; } .ring { width: 92px; height: 92px; } .ring strong { font-size: 23px; }
+}
+@media (prefers-reduced-motion: reduce) { .fx:hover i, .savebar { animation: none !important; } }
+@media (forced-colors: active) { .fx.on { outline: 2px solid Highlight; } .bento > .field, .dhero { border: 1px solid CanvasText; } }
