@@ -314,6 +314,29 @@ pub fn refresh_run_path() {
     }
 }
 
+/// Logo de PeriphHub dans la barre des tâches et le menu Démarrer : après une mise à jour, l'Explorateur garde
+/// l'ancien en mémoire tant qu'on ne lui dit pas que le programme et ses raccourcis ont changé.
+pub fn refresh_shell_icon() {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_UPDATEITEM, SHCNF_PATHW};
+    if crate::update::from_store() || cfg!(debug_assertions) {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let links = [
+        ("APPDATA", r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\PeriphHub.lnk"),
+        ("APPDATA", r"Microsoft\Windows\Start Menu\Programs\PeriphHub.lnk"),
+        ("ProgramData", r"Microsoft\Windows\Start Menu\Programs\PeriphHub.lnk"),
+        ("USERPROFILE", r"Desktop\PeriphHub.lnk"),
+        ("PUBLIC", r"Desktop\PeriphHub.lnk"),
+    ];
+    let links = links.iter().filter_map(|(var, rest)| Some(std::path::Path::new(&std::env::var_os(var)?).join(rest)));
+    for p in std::iter::once(exe).chain(links).filter(|p| p.exists()) {
+        let w: Vec<u16> = p.as_os_str().encode_wide().chain(Some(0)).collect();
+        unsafe { SHChangeNotify(SHCNE_UPDATEITEM as _, SHCNF_PATHW, w.as_ptr().cast(), std::ptr::null()) };
+    }
+}
+
 fn store_task() -> Result<windows::ApplicationModel::StartupTask, String> {
     use windows::ApplicationModel::StartupTask;
     StartupTask::GetAsync(&windows::core::HSTRING::from(STARTUP_TASK))

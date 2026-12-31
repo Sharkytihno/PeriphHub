@@ -139,7 +139,35 @@ test('Optimisation : le réglage actif est celui relu sur la carte, pas le derni
 
 test('Choix actif : même couleur partout, y compris les boutons isolés', () => {
   assert.match(read('ui/glass.css'), /button\.ghost\.on[^{]*\{[^}]*background: var\(--btn\)[^}]*color: var\(--btnfg\)/);
-  for (const f of ['devices.js', 'drivers/core.js', 'drivers/openrgb.js', 'drivers/steelseries-apex.js']) assert.match(read('ui/js/' + f), /\bchoice\(/);
+  for (const f of ['devices.js', 'drivers/openrgb.js', 'drivers/steelseries-apex.js']) assert.match(read('ui/js/' + f), /\bchoice\(/);
+});
+
+test('Réglages visuels : DPI en proportion, durées rangées, actif annoncé', () => {
+  const src = read('ui/js/controls.js');
+  const el = (tag, props = {}, ...kids) => ({ tag, props, kids: kids.flat(9).filter(k => k != null), style: {} });
+  const picked = [];
+  const { dpiPct, dpiAt, track, bars, dpiTanks } = vm.runInNewContext(src + '; ({ dpiPct, dpiAt, track, bars, dpiTanks })', { document: {}, h: el });
+  // Doubler le DPI fait toujours monter le niveau d'autant ; l'aller-retour redonne la même valeur
+  assert.ok(Math.abs((dpiPct(800, 200, 12800) - dpiPct(400, 200, 12800)) - (dpiPct(6400, 200, 12800) - dpiPct(3200, 200, 12800))) < 1e-9);
+  for (const v of [200, 400, 800, 1600, 3200, 12800]) assert.equal(dpiAt(dpiPct(v, 200, 12800), 200, 12800, 50), v);
+  // « Jamais » (0) est la plus longue durée : au bout ; un seul choix actif, et cliquer dessus n'envoie rien
+  const t = track([{ v: 0, label: 'Jamais' }, { v: 15, label: '15 min' }, { v: 30, label: '30 min' }], 15, v => picked.push(v));
+  assert.deepEqual(t.kids.map(k => k.kids[1].kids[0]), ['15 min', '30 min', 'Jamais']);
+  assert.deepEqual(t.kids.map(k => k.props['aria-pressed']), ['true', 'false', 'false']);
+  t.kids[0].props.onclick(); t.kids[2].props.onclick();
+  assert.deepEqual(picked, [0]);
+  assert.equal(bars([{ v: 125, label: '125 Hz' }, { v: 1000, label: '1000 Hz' }], 1000, () => {}, String).kids[0].props.class, 'lit');
+  // Une valeur tapée hors limites est ramenée dans la plage de la souris
+  const set = [];
+  const box = dpiTanks([400, 800], 1, { onPick: () => {}, onSet: (i, v) => set.push([i, v]), onCount: () => {} });
+  const input = box.kids[0].kids[0].kids.find(k => k.tag === 'input');
+  input.props.onchange({ target: { value: '999999' } }); input.props.onchange({ target: { value: '' } });
+  assert.deepEqual(JSON.parse(JSON.stringify(set)), [[0, 30000], [0, 400]]);
+});
+
+test('Logo : la barre des tâches et le menu Démarrer sont prévenus au lancement', () => {
+  assert.match(read('src-tauri/src/main.rs'), /background::refresh_shell_icon/);
+  assert.match(read('src-tauri/src/background.rs'), /SHCNE_UPDATEITEM[\s\S]*User Pinned/);
 });
 
 test('Fenêtre : ses trois boutons existent et ont les droits nécessaires', () => {

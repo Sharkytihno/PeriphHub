@@ -162,7 +162,7 @@ button.ghost:hover { background: var(--hover); border-color: var(--line3); }
 button.danger { color: #fff; background: #c92a40; }
 button.danger:hover { background: #d8364d; }
 button.ghost.tune-danger-btn, .tune-danger-btn { color: var(--err); }
-.dpi.active .dot, .eff.on, .eff.on.empty { background: var(--btn); color: var(--btnfg); }
+.eff.on, .eff.on.empty { background: var(--btn); color: var(--btnfg); }
 .eff { background: var(--card2); }
 .eff:hover { background: var(--hover); }
 .subtabs button.on .stbadge { background: var(--btn); color: var(--btnfg); }
@@ -190,11 +190,11 @@ textarea { border-radius: 16px; }
 input[type=color] { width: 40px; height: 32px; border-radius: 12px; }
 input[type=color]::-webkit-color-swatch { border: 0; border-radius: 8px; }
 option { background: var(--solid); color: var(--fg); }
-input[type=range]::-webkit-slider-runnable-track { height: 6px; }
-input[type=range]::-webkit-slider-thumb { width: 24px; height: 18px; margin-top: -6px; border: 0; border-radius: 10px;
+input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 10px; background: linear-gradient(90deg, transparent var(--a, 0%), var(--accent) var(--a, 0%) var(--b, 0%), transparent var(--b, 0%)), var(--line2); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25); }
+input[type=range]::-webkit-slider-thumb { width: 28px; height: 20px; margin-top: -5px; border: 0; border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .35), 0 0 0 1px rgba(0, 0, 0, .06); }
-.eqb input.vert::-webkit-slider-runnable-track { width: 6px; }
-.eqb input.vert::-webkit-slider-thumb { width: 18px; height: 24px; margin-left: -6px; margin-top: 0; }
+.eqb input.vert::-webkit-slider-runnable-track { width: 6px; background: var(--line2); }
+.eqb input.vert::-webkit-slider-thumb { width: 18px; height: 24px; margin-left: -6px; margin-top: 0; border-radius: 10px; }
 .toggle .sw { box-shadow: inset 0 1px 3px rgba(0, 0, 0, .22); }
 .pwbar i, .meter > i, .prog > i, .tune-bar-fill, .hbar.self .htrack > i { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
 svg.curve .pt, svg.fccurve .pt { fill: var(--solid); }

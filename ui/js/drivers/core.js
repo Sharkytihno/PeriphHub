@@ -517,17 +517,19 @@ function drvRender(inst) {
   if (c.dpi && s.dpi != null) {
     const d = c.dpi;
     const selectDpi = v => drvSet(inst, `${v} DPI`, 'dpi', v);
-    if (d.discrete) rows.push(field('Sensibilité (DPI)',
-      segmented(d.options.map(v => ({ v, label: v + ' DPI' })), s.dpi, selectDpi)));
+    // Réservoirs : un par valeur proposée, tant qu'ils tiennent sur une ligne
+    const tanks = list => dpiTanks(list, list.indexOf(s.dpi), { onPick: i => selectDpi(list[i]), numbered: false, key: inst.key });
+    if (d.discrete) rows.push(field('Sensibilité (DPI)', d.options.length <= 8 ? tanks(d.options)
+      : segmented(d.options.map(v => ({ v, label: v + ' DPI' })), s.dpi, selectDpi)));
     else rows.push(field('Sensibilité (DPI)',
-      h('div', { class: 'row-inline' }, ...(d.presets || []).filter(p => p >= d.min && p <= d.max).map(p =>
-        choice(String(p), p === s.dpi, () => p !== s.dpi && drvSet(inst, `${p} DPI`, 'dpi', p), { class: 'mini ghost' }))),
+      ...(presets => presets.length ? [tanks(presets)] : [])((d.presets || []).filter(p => p >= d.min && p <= d.max)),
       slider(d.min, d.max, d.step, s.dpi, ' DPI', selectDpi),
       h('div', { class: 'muted small' }, dpiRange(d))));
   }
   if (c.rate?.length && s.rate) {
     rows.push(field('Fréquence d’interrogation',
-      segmented(c.rate.map(r => ({ v: r, label: hz(r) })), s.rate, v => drvSet(inst, `${v} Hz`, 'rate', v)),
+      ...(c.rate.length > 1 ? [readout(s.rate + ' Hz', rateNote(s.rate)), bars([...c.rate].sort((a, b) => a - b).map(r => ({ v: r, label: r + ' Hz' })), s.rate, v => drvSet(inst, `${v} Hz`, 'rate', v), String)]
+        : [h('strong', {}, hz(s.rate))]),
       inst.kind === 'souris' ? h('div', { class: 'muted small' }, 'Plus elle est haute, plus le curseur est fluide (et plus la batterie s’use vite).') : null));
   }
   const wheel = [];

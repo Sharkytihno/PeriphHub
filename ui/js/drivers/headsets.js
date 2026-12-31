@@ -58,7 +58,7 @@ function hsInstance(d) {
       if (c.rotate_to_mute) opts.push(h('div', {}, h('div', { class: 'muted small' }, 'Micro coupé en le relevant'), segmented(HS_ONOFF, s.rotate_to_mute, set('Micro relevé', 'rotate_to_mute'))));
       if (c.volume_limiter) opts.push(h('div', {}, h('div', { class: 'muted small' }, 'Limiteur de volume'), segmented(HS_ONOFF, s.volume_limiter, set('Limiteur', 'volume_limiter'))));
       if (c.inactive_time) opts.push(h('div', {}, h('div', { class: 'muted small' }, 'Extinction automatique'),
-        segmented([0, 5, 10, 15, 30, 60, 90].map(m => ({ v: m, label: m ? m + ' min' : 'Jamais' })), s.inactive_time, set('Extinction automatique', 'inactive_time'))));
+        track([0, 5, 10, 15, 30, 60, 90].map(m => ({ v: m, label: m ? m + ' min' : 'Jamais' })), s.inactive_time, set('Extinction automatique', 'inactive_time'))));
       return [
         audio.length ? field('Son et micro', h('div', { class: 'stack' }, audio)) : null,
         c.chatmix && s.chatmix != null ? field('ChatMix', h('div', { class: 'muted small' }, `Molette en position ${Math.round(s.chatmix / 128 * 100)} % (jeu ↔ discussion), réglée sur le casque.`)) : null,

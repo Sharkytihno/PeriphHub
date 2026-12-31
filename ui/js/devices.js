@@ -209,10 +209,13 @@ function choice(label, on, onclick, props = {}) {
 }
 const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 
+// « une mesure toutes les 0,25 ms » : ce que la fréquence change vraiment
+const rateNote = hz => `une position toutes les ${(1000 / hz).toLocaleString(LOCALE, { maximumFractionDigits: 3 })} ms`;
+
 function toggle(label, on, onChange, disabled = false, hint = '') {
   return h('label', { class: 'toggle' + (disabled ? ' disabled' : ''), title: hint },
     h('input', { type: 'checkbox', role: 'switch', checked: on, disabled, onchange: e => onChange(e.target.checked) }),
-    h('span', { class: 'sw' }), label);
+    h('span', { class: 'sw' }), h('span', { class: 'tt' }, label, hint ? h('small', {}, hint) : null));
 }
 
 function field(label, ...control) {
@@ -235,51 +238,43 @@ function renderMouse() {
   if (msView === 'buttons') { renderMouseButtons(box, hero); return bento(box); }
   box.append(hero());
 
-  const dpiRows = [];
-  for (let st = 0; st < s.dpiStages; st++) {
-    dpiRows.push(h('div', { class: 'dpi' + (st === s.currentDpiStage ? ' active' : '') },
-      h('button', { class: 'dot', title: 'Rendre ce niveau actif', onclick: () => apply('Niveau DPI actif', () => mouse.setCurrentDpi(st)) }, String(st + 1)),
-      h('input', {
-        type: 'number', min: 50, max: 30000, step: 50, value: s.dpis[st],
-        onchange: e => apply('DPI niveau ' + (st + 1), () => mouse.setDpi(st, Number(e.target.value))),
-      }),
-      h('span', { class: 'muted small' }, 'DPI')));
-  }
+  const setStages = n => apply('Nombre de niveaux', async () => {
+    if (s.currentDpiStage >= n) await mouse.setCurrentDpi(n - 1);
+    await mouse.setDpiStages(n);
+  });
+  const sensor = field('Capteur', h('div', { class: 'toggles' },
+    toggle('Mode compétitif', s.competitive, on => apply('Mode compétitif', async () => {
+      if (!on && s.scyrox20k) await mouse.set20K(false);
+      await mouse.setCompetitive(on);
+    }), false, 'Capteur en performance maximale (consomme plus de batterie)'),
+    toggle('20K FPS', s.scyrox20k, on => apply('20K FPS', () => mouse.set20K(on)), !s.competitive,
+      'Encore plus d’images par seconde pour le capteur. Demande le mode compétitif.'),
+    toggle('Motion Sync', s.motionSync, on => apply('Motion Sync', () => mouse.setMotionSync(on)), false,
+      'Aligne les mesures du capteur sur l’envoi au PC : mouvement plus régulier, très léger délai en plus.'),
+    toggle('Ripple Control', s.ripple, on => apply('Ripple Control', () => mouse.setRipple(on)), false,
+      'Atténue les petites variations du capteur à haut DPI.'),
+    toggle('Angle snapping', s.angleSnapping, on => apply('Angle snapping', () => mouse.setAngleSnapping(on)), false,
+      'Redresse les lignes presque droites. À couper pour viser.')));
+  sensor.tall = 3; // à gauche du capteur s'empilent les trois réglages suivants (bento)
 
   box.append(
-    field('Niveaux de DPI',
-      h('div', { class: 'dpis' }, dpiRows),
-      h('div', { class: 'row-inline' },
-        h('button', { class: 'ghost', disabled: s.dpiStages <= 1, onclick: () => apply('Nombre de niveaux', async () => {
-          if (s.currentDpiStage >= s.dpiStages - 1) await mouse.setCurrentDpi(s.dpiStages - 2);
-          await mouse.setDpiStages(s.dpiStages - 1);
-        }) }, '− niveau'),
-        h('button', { class: 'ghost', disabled: s.dpiStages >= 8, onclick: () => apply('Nombre de niveaux', () => mouse.setDpiStages(s.dpiStages + 1)) }, '+ niveau'))),
-    field('Polling', segmented(
-      SCYROX_REPORT_RATES.filter(r => r.hz <= i.maxReportRate).map(r => ({ v: r.hz, label: r.label })),
-      s.reportRate, hz => apply('Polling ' + hz + ' Hz', () => mouse.setReportRate(hz)))),
-    field('Distance de levée (LOD)', segmented(SCYROX_LOD, s.lod, v => apply('LOD', () => mouse.setLod(v)))),
-    field('Mise en veille', segmented(SCYROX_SLEEP, s.sleepTime, v => apply('Mise en veille', () => mouse.setSleep(v)))),
-    field('Capteur', h('div', { class: 'toggles' },
-      toggle('Mode compétitif', s.competitive, on => apply('Mode compétitif', async () => {
-        if (!on && s.scyrox20k) await mouse.set20K(false);
-        await mouse.setCompetitive(on);
-      }), false, 'Capteur en performance maximale (consomme plus de batterie)'),
-      toggle('20K FPS', s.scyrox20k, on => apply('20K FPS', () => mouse.set20K(on)), !s.competitive, 'Nécessite le mode compétitif'),
-      toggle('Motion Sync', s.motionSync, on => apply('Motion Sync', () => mouse.setMotionSync(on))),
-      toggle('Ripple Control', s.ripple, on => apply('Ripple Control', () => mouse.setRipple(on))),
-      toggle('Angle snapping', s.angleSnapping, on => apply('Angle snapping', () => mouse.setAngleSnapping(on))))),
-    field('Angle de la souris',
-      h('div', { class: 'row-inline' },
-        h('input', { type: 'range', min: -30, max: 30, step: 1, value: s.angleTune,
-          oninput: e => { e.target.nextSibling.textContent = e.target.value + '°'; },
-          onchange: e => apply('Angle', () => mouse.setAngleTune(Number(e.target.value))) }),
-        h('span', { class: 'val' }, s.angleTune + '°'))),
-    field('Temps de réponse des boutons',
-      h('div', { class: 'row-inline' },
-        h('input', { type: 'number', min: 0, max: 30, value: s.debounceTime,
-          onchange: e => apply('Temps de réponse', () => mouse.setDebounce(Number(e.target.value))) }),
-        h('span', { class: 'muted' }, 'ms'))),
+    field('Niveaux de DPI', dpiTanks(s.dpis.slice(0, s.dpiStages), s.currentDpiStage, {
+      onPick: st => apply('Niveau DPI actif', () => mouse.setCurrentDpi(st)),
+      onSet: (st, v) => apply('DPI niveau ' + (st + 1), () => mouse.setDpi(st, v)),
+      onCount: setStages,
+    })),
+    field('Fréquence d’interrogation',
+      readout(s.reportRate + ' Hz', rateNote(s.reportRate)),
+      bars(SCYROX_REPORT_RATES.filter(r => r.hz <= i.maxReportRate).map(r => ({ v: r.hz, label: r.label })),
+        s.reportRate, hz => apply('Polling ' + hz + ' Hz', () => mouse.setReportRate(hz)), String)),
+    field('Distance de levée (LOD)',
+      h('div', { class: 'muted small' }, 'Hauteur à partir de laquelle le capteur arrête de suivre quand on soulève la souris.'),
+      liftPicker(SCYROX_LOD, s.lod, v => apply('LOD', () => mouse.setLod(v)))),
+    sensor,
+    field('Angle de la souris', anglePicker(s.angleTune, -30, 30, v => apply('Angle', () => mouse.setAngleTune(v)))),
+    field('Temps de réponse des boutons', slider(0, 30, 1, s.debounceTime, ' ms', v => apply('Temps de réponse', () => mouse.setDebounce(v))),
+      ends('Plus réactif', 'Moins de doubles clics')),
+    field('Mise en veille', track(SCYROX_SLEEP, s.sleepTime, v => apply('Mise en veille', () => mouse.setSleep(v)))),
   );
   bento(box);
 }
@@ -936,10 +931,15 @@ function renderKbTravel(box) {
   const rtOn = common(selRt.map(r => r.on));
   const rtTrig = common(selRt.map(r => r.trigger));
   const rtReset = common(selRt.map(r => r.reset));
-  const num = (value, [lo, hi], id) => h('input', { type: 'number', id, min: lo / 100, max: hi / 100, step: 0.05,
-    value: value === '' ? '' : mm(value), placeholder: value === '' ? 'mixte' : null });
-  const read = id => Math.round(Number($(id).value) * 100);
   const none = sel.length === 0;
+  const mean = l => l.length ? Math.round(l.reduce((x, y) => x + y, 0) / l.length) : 150;
+  // Touches aux réglages différents : « mixte », curseur sur la moyenne ; le bouger les met toutes d'accord
+  const pick = { disabled: none, text: none ? '—' : selAct === '' ? 'mixte' : '' };
+  const rtSlider = (value, prop) => {
+    const [lo, hi] = REKT_LIMITS.rt;
+    return slider(lo / 100, hi / 100, .05, (value === '' ? mean(selRt.map(r => r[prop])) : value) / 100, ' mm',
+      v => kbApply('Rapid trigger', () => kb.applyRt(sel, { [prop]: Math.round(v * 100) })), none || rtOn !== true, none ? '—' : value === '' ? 'mixte' : '');
+  };
   const groupKeys = codes => new Set(keys.filter(i => codes.includes(kb.layout[i])));
   const pickGroup = codes => { kbSel = groupKeys(codes); renderKeyboard(); };
   const origin = kbOrigin();
@@ -969,21 +969,14 @@ function renderKbTravel(box) {
       h('span', { class: 'muted small' }, sel.length ? `${sel.length} touche(s) sélectionnée(s)` : 'aucune touche sélectionnée')),
     grid,
     field('Profondeur d’activation',
-      h('div', { class: 'row-inline' }, num(selAct, REKT_LIMITS.act, 'kbAct'), h('span', { class: 'muted' }, 'mm'),
-        h('button', { disabled: none, onclick: () => kbApply('Activation', () => kb.applyAct(sel, read('kbAct'))) }, 'Appliquer')),
-      h('div', { class: 'muted small' }, 'À quelle profondeur la touche compte (0,10 à 3,40 mm). Petit = plus réactif, grand = moins de fautes de frappe.')),
+      depthPicker(selAct === '' ? mean(sel.map(i => kb.act[i])) : selAct, REKT_LIMITS.act, pick, v => kbApply('Activation', () => kb.applyAct(sel, v))),
+      ends('Plus réactif', 'Moins de fautes de frappe'),
+      h('div', { class: 'muted small' }, none ? 'Choisissez d’abord des touches ci-dessus.' : 'À quelle profondeur la touche compte (0,10 à 3,40 mm).')),
     field('Rapid trigger',
-      h('div', { class: 'rtbox' },
-        toggle('Activé', rtOn === true, on => { if (!none) kbApply(on ? 'Rapid trigger activé' : 'Rapid trigger désactivé', () => kb.applyRt(sel, { on })); }, none),
-        h('div', { class: 'row-inline' }, h('span', { class: 'muted rtl' }, 'Ré-appui après'), num(rtTrig, REKT_LIMITS.rt, 'kbTrig'), h('span', { class: 'muted' }, 'mm')),
-        h('div', { class: 'row-inline' }, h('span', { class: 'muted rtl' }, 'Relâché après'), num(rtReset, REKT_LIMITS.rt, 'kbReset'), h('span', { class: 'muted' }, 'mm')),
-        h('button', { disabled: none, onclick: () => {
-          const patch = {};
-          if ($('kbTrig').value !== '') patch.trigger = read('kbTrig');
-          if ($('kbReset').value !== '') patch.reset = read('kbReset');
-          return kbApply('Rapid trigger', () => kb.applyRt(sel, patch));
-        } }, 'Appliquer')),
-      h('div', { class: 'muted small' }, 'La touche se relâche dès qu’elle remonte un peu, et se réactive dès qu’elle redescend, n’importe où dans sa course. Idéal en jeu.')),
+      h('div', { class: 'toggles' }, toggle('Activé', rtOn === true, on => kbApply(on ? 'Rapid trigger activé' : 'Rapid trigger désactivé', () => kb.applyRt(sel, { on })), none,
+        'La touche se relâche dès qu’elle remonte un peu, et se réactive dès qu’elle redescend, n’importe où dans sa course. Idéal en jeu.')),
+      h('div', {}, h('div', { class: 'muted small' }, 'Ré-appui après'), rtSlider(rtTrig, 'trigger')),
+      h('div', {}, h('div', { class: 'muted small' }, 'Relâché après'), rtSlider(rtReset, 'reset'))),
   );
 }
 
@@ -1054,11 +1047,13 @@ async function loadThx() {
 }
 
 
-function slider(min, max, step, value, unit, onCommit, disabled = false) {
-  const out = h('span', { class: 'val' }, value + unit);
+// text : affiché à la place de la valeur tant qu'on n'a pas touché au curseur (« mixte »)
+function slider(min, max, step, value, unit, onCommit, disabled = false, text = '') {
+  const num = v => String(v).replace('.', LANG === 'fr' ? ',' : '.') + unit;
+  const out = h('span', { class: 'val' }, text || num(value));
   return h('div', { class: 'row-inline' },
-    h('input', { type: 'range', min, max, step, value, disabled, 'aria-valuetext': value + unit,
-      oninput: e => { out.textContent = e.target.value + unit; e.target.setAttribute('aria-valuetext', e.target.value + unit); },
+    h('input', { type: 'range', min, max, step, value, disabled, 'aria-valuetext': text || num(value),
+      oninput: e => { out.textContent = num(e.target.value); e.target.setAttribute('aria-valuetext', num(e.target.value)); },
       onchange: e => onCommit(Number(e.target.value)) }), out);
 }
 
@@ -1272,7 +1267,7 @@ function renderHeadset() {
     h('h3', { class: 'sect' }, 'Son'), ...sound.filter(Boolean),
     h('h3', { class: 'sect' }, 'Micro'), ...mic,
     h('h3', { class: 'sect' }, 'Casque'),
-    field('Arrêt automatique', segmented(RAZER_AUTO_OFF, s.autoOff, v => hsApply('Arrêt automatique', () => hs.setAutoOff(v)))),
+    field('Arrêt automatique', track(RAZER_AUTO_OFF, s.autoOff, v => hsApply('Arrêt automatique', () => hs.setAutoOff(v)))),
     ...audioEmbedRows(hs.dev),
   );
   bento(box);

@@ -159,11 +159,6 @@ h3.sect:first-child { margin-top: 16px; }
 .update, .update a { color: var(--warn); }
 
 /* ---------- Souris ---------- */
-.dpis { display: grid; gap: 7px; margin-bottom: 8px; }
-.dpi { display: flex; align-items: center; gap: 12px; }
-.dpi .dot { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--inset); border: 1px solid var(--line2); color: var(--muted); font-weight: 600; }
-.dpi .dot:hover { border-color: var(--accent); color: var(--fg); }
-.dpi.active .dot { background: var(--btn); border-color: var(--btn); color: #fff; }
 
 /* ---------- Clavier ---------- */
 .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 12px 0; }
@@ -184,7 +179,6 @@ h3.sect:first-child { margin-top: 16px; }
 .key .kv.rt.off { color: var(--muted); }
 .kv.hi { color: var(--accentfg); font-weight: 600; }
 .hole { min-height: 52px; }
-.rtbox { display: grid; gap: 8px; justify-items: start; }
 .rtl { width: 110px; }
 .effects { display: flex; flex-wrap: wrap; gap: 6px; }
 .eff { background: var(--card); color: var(--fg); border: 1px solid var(--line2); font-weight: 550; }
@@ -583,7 +577,7 @@ nav button.on, nav button.on:hover { background: var(--accentbg); }
 .seg button:hover { background: var(--hover); }
 button.lg { padding: 12px 22px; font-size: 15.5px; border-radius: 14px; }
 .toggle input:checked + .sw { background: var(--accent); border-color: transparent; }
-.dpi.active .dot, .eff.on { background: var(--btn); border-color: transparent; }
+.eff.on { background: var(--btn); border-color: transparent; }
 .seg { border-radius: 13px; }
 .seg button { border-radius: 10px; }
 .seg button.on { background: var(--card); color: var(--fg); box-shadow: var(--sh1); }
@@ -831,7 +825,7 @@ details.slimhelp .xico svg { width: 18px; height: 18px; }
 /* Contraste renforcé demandé à Windows (Paramètres > Accessibilité > Thèmes de contraste) : les états
    portés par une couleur de fond gardent un contour visible */
 @media (forced-colors: active) {
-  nav button.on, .seg button.on, button.ghost.on, .preset.on, .eff.on, .dpi.active .dot { outline: 2px solid Highlight; outline-offset: -2px; }
+  nav button.on, .seg button.on, button.ghost.on, .preset.on, .eff.on { outline: 2px solid Highlight; outline-offset: -2px; }
   .toggle .sw { border: 1px solid ButtonText; }
   .toggle input:checked + .sw { background: Highlight; }
   .meter > i, .htrack > i, .prog > i, .pwbar i { background: Highlight; }

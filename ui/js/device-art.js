@@ -84,14 +84,14 @@ function deviceHero(kind, stats, { battery, glow, art } = {}) {
 // ---------- Rangement des tuiles ----------
 
 // Contenu qui a besoin de toute la largeur
-const BENTO_WIDE = '.eq, .effects, .fxs, .steps, .lvls, .presets, .dpis, .row-inline.big, .subedit, .rtbox, .stack, .kbd, .curvebox, textarea, svg.curve';
+const BENTO_WIDE = '.eq, .effects, .tanks, .fxs, .steps, .lvls, .presets, .row-inline.big, .subedit, .stack, .kbd, .curvebox, textarea, svg.curve';
 /** Une ligne n'a jamais de trou : tuiles par deux, par trois si elles sont courtes, seule = toute la largeur */
 function bento(box) {
   if (!box?.classList || !box.children) return;
   box.classList.add('bento');
   let run = [];
   const flush = () => {
-    const small = f => (f.textContent || '').length < 90 && !f.querySelector('.seg button:nth-child(4), input[type=range]');
+    const small = f => (f.textContent || '').length < 90 && !f.querySelector('.seg button:nth-child(4), .bars, .track, .lift, input[type=range]');
     let i = 0;
     while (i < run.length) {
       const left = run.length - i;
@@ -101,9 +101,11 @@ function bento(box) {
     }
     run = [];
   };
+  let side = 0; // tuile haute à gauche (f.tall = N) : les N suivantes s'empilent à sa droite
   for (const f of [...box.children]) {
-    if (!f.classList?.contains('field')) { flush(); continue; }
+    if (!f.classList?.contains('field')) { flush(); side = 0; continue; }
     f.classList.remove('b2', 'b3', 'b6');
+    if (f.tall || side) { flush(); side = f.tall || side - 1; f.classList.add('b3', ...(f.tall ? ['tall'] : [])); continue; }
     const wide = f.querySelector(BENTO_WIDE) || f.querySelectorAll('.toggle').length > 3 || (f.querySelector('.seg')?.textContent || '').length > 52;
     if (wide) { flush(); f.classList.add('b6'); } else run.push(f);
   }

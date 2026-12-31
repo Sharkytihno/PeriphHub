@@ -363,7 +363,7 @@ function omErrorText(error) {
 function omRows(inst) {
   const s = inst.state, c = inst.caps, rows = [];
   if (c.lod) rows.push(field('Distance de décollage (LOD)',
-    segmented(c.lod.map(v => ({ v, label: OM_LOD[v] || v })), s.lod, v => drvSet(inst, 'Distance de décollage', 'lod', v)),
+    liftPicker(c.lod.map(v => ({ v, label: OM_LOD[v] || v })), s.lod, v => drvSet(inst, 'Distance de décollage', 'lod', v)),
     h('div', { class: 'muted small' }, 'Hauteur à partir de laquelle le capteur arrête de suivre quand on soulève la souris.')));
   const t = [];
   if (c.motionSync) t.push(toggle('Motion Sync', s.motionSync, on => drvSet(inst, 'Motion Sync', 'motionSync', on), false,
@@ -381,7 +381,7 @@ function omRows(inst) {
       : slider(0, c.debounce.max, 1, s.debounce, ' ms', v => drvSet(inst, 'Anti-rebond', 'debounce', v)),
     h('div', { class: 'muted small' }, 'Délai qui évite les doubles clics involontaires. Plus bas = plus réactif.')));
   if (c.sleep) rows.push(field('Mise en veille',
-    segmented(c.sleep.map(v => ({ v, label: omSleep(v) })), s.sleep, v => drvSet(inst, 'Mise en veille', 'sleep', v))));
+    (c.sleep.length <= 8 ? track : segmented)(c.sleep.map(v => ({ v, label: omSleep(v) })), s.sleep, v => drvSet(inst, 'Mise en veille', 'sleep', v))));
   return rows;
 }
 

@@ -66,11 +66,97 @@
 :root[data-theme=light] .art .band { stroke: #b4c4de; } :root[data-theme=light] .art .band.in { stroke: #dbe4f1; }
 :root[data-theme=light] .art .cap { fill: color-mix(in srgb, var(--glow) 20%, #fff); stroke: rgba(40, 66, 120, .22); }
 
-/* Niveaux de DPI côte à côte */
-.bento .dpis { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; width: 100%; }
-.bento .dpi { flex: 1 1 150px; max-width: 240px; gap: 8px; padding: 8px 12px 8px 8px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); }
-.bento .dpi.active { background: var(--accentbg); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.bento .dpi input { flex: 1; width: 0; min-width: 56px; background: transparent; border-color: transparent; font-weight: 650; }
+/* ---------- Réglages visuels (js/controls.js) ---------- */
+.readout { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.readout strong { font: 700 26px/1.1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.readout span, .ends { font-size: 12.5px; color: var(--muted); }
+.ends { display: flex; justify-content: space-between; gap: 12px; }
+.bento > .field .fctl > :is(div:has(> .row-inline > input[type=range]), .tankbox, .tanks, .bars, .track, .lift, .turnbox, .ends, .seg) { justify-self: stretch; }
+
+/* DPI : réservoirs de verre, remplis selon la valeur */
+.tankbox { display: grid; gap: 14px; }
+.tanks { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 10px; }
+.tank { container-type: inline-size; position: relative; isolation: isolate; overflow: hidden; min-width: 0; height: 168px; padding: 12px 6px 14px; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); justify-items: center; border-radius: 24px; background: var(--inset);
+  box-shadow: inset 0 0 0 1px var(--line2), inset 0 10px 22px -14px rgba(0, 0, 0, .55); color: var(--fg); transition: box-shadow .2s, transform .2s; }
+.tank > i { position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; background: linear-gradient(color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)); border-top: 1.5px solid color-mix(in srgb, var(--accent2) 60%, transparent); border-radius: 50% 50% 0 0 / 7px 7px 0 0; transition: height .12s; }
+.tank:has(.tpick:hover) { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent), inset 0 10px 22px -14px rgba(0, 0, 0, .55); }
+.tank.on { box-shadow: inset 0 0 0 2px var(--accent), 0 14px 30px -18px var(--accent); }
+.tank.on > i { background: var(--btn); border-top-color: rgba(255, 255, 255, .55); }
+.tpick { position: absolute; inset: 0; padding: 0; border: 0; border-radius: inherit; background: transparent; }
+.tpick:hover { background: transparent; }
+.tnum { pointer-events: none; min-width: 26px; padding: 3px 9px; border-radius: 99px; background: var(--card2); font-size: 12px; font-weight: 650; text-align: center; box-shadow: var(--edge); }
+.tank.on .tnum { background: var(--solid); color: var(--fg); }
+/* Le chiffre reste lisible quelle que soit la hauteur du liquide : posé sur sa propre plaque */
+.tank strong, .tank input[type=number] { grid-area: 3 / 1; width: 100%; max-width: 128px; padding: 7px 0 19px; text-align: center; font: 700 clamp(14px, 24cqi, 19px)/1.1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+  color: var(--fg); background: color-mix(in srgb, var(--solid) 82%, transparent); border: 1px solid transparent; border-radius: 15px; }
+.tank strong { pointer-events: none; }
+.tank input[type=number] { position: relative; -moz-appearance: textfield; appearance: textfield; }
+.tank input[type=number]::-webkit-inner-spin-button { display: none; }
+.tank input[type=number]:hover { border-color: var(--line3); }
+.tunit { grid-area: 3 / 1; align-self: end; position: relative; pointer-events: none; margin-bottom: 6px; font-size: 10.5px; line-height: 1; color: var(--muted); }
+.tank.add { grid-template-rows: 1fr; justify-items: center; place-items: center; background: transparent; box-shadow: none; border: 1.5px dashed var(--line3); font-size: 26px; font-weight: 400; color: var(--muted); }
+.tank.add:hover { background: var(--hover); color: var(--fg); }
+
+/* Fréquence : barres qui montent */
+.bars { display: flex; gap: 6px; height: 118px; }
+.bars button { flex: 1 1 0; min-width: 0; display: grid; grid-template-rows: 1fr auto; align-items: end; gap: 8px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.bars i { display: block; width: 100%; border-radius: 11px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); transition: background .15s; }
+.bars button:hover { color: var(--fg); background: transparent; }
+.bars button:hover i { background: var(--hover); }
+.bars .lit i { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.bars .on { color: var(--fg); font-weight: 700; }
+.bars .on i, .bars .on:hover i { background: var(--btn); box-shadow: var(--btnglow); }
+
+/* Durées : étapes sur une ligne */
+.track { position: relative; display: flex; }
+.track::before, .track::after { content: ''; position: absolute; top: 12px; left: calc(50% / var(--n)); height: 6px; border-radius: 6px; background: var(--line2); width: calc(100% - 100% / var(--n)); }
+.track::after { background: var(--btn); width: calc(100% / var(--n) * var(--at)); }
+.track button { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 8px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 550; }
+.track button:hover { background: transparent; color: var(--fg); }
+.track i { width: 30px; height: 30px; display: grid; place-items: center; }
+.track i::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--solid); box-shadow: inset 0 0 0 2.5px var(--line3); transition: transform .15s; }
+.track button:hover i::before { transform: scale(1.25); }
+.track .lit i::before { background: var(--accent); box-shadow: none; }
+.track .on { color: var(--fg); font-weight: 700; }
+.track .on i::before { width: 26px; height: 26px; background: #fff; box-shadow: inset 0 0 0 7px var(--accent), 0 3px 12px -3px var(--accent); }
+
+/* Distance de levée */
+.lift { display: flex; gap: 10px; }
+.lift button { flex: 1 1 0; min-width: 0; display: grid; gap: 6px; padding: 10px 8px 11px; border-radius: 20px; background: var(--card2); border: 1px solid var(--line); color: var(--fg); font-size: 13.5px; font-weight: 600; }
+.lift button:hover { background: var(--hover); }
+.lift button.on, .lift button.on:hover { background: var(--btn); color: var(--btnfg); border-color: transparent; box-shadow: var(--btnglow); }
+.lift svg { width: 100%; max-width: 132px; margin: 0 auto; display: block; }
+.lift svg *, .turner svg * { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lift .body, .turner .body { fill: color-mix(in srgb, currentColor 16%, transparent); }
+.lift .pad { stroke-width: 4; opacity: .4; } .lift .ray { stroke-dasharray: 1 4.5; stroke-width: 2.4; }
+
+/* Angle */
+.turnbox { display: flex; align-items: center; gap: 18px; }
+.turnbox .row-inline { flex: 1; min-width: 0; }
+.turner { flex: none; width: 74px; height: 74px; border-radius: 50%; background: var(--inset); color: var(--accentfg); box-shadow: inset 0 0 0 1px var(--line2); }
+.turner svg { display: block; } .turner g { transform-origin: 45px 45px; }
+.turner .axis { stroke-dasharray: 2 5; opacity: .4; }
+
+/* Interrupteurs : une ligne chacun, expliquée */
+.bento .toggles { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 10px; }
+.bento .toggles .toggle { flex-direction: row-reverse; justify-content: space-between; gap: 16px; padding: 12px 14px 12px 16px; border-radius: 18px; background: var(--card2); border: 1px solid var(--line); transition: background .15s, border-color .15s; }
+.bento .toggles .toggle:not(.disabled):hover { background: var(--hover); }
+.bento .toggles .toggle:has(input:checked) { background: var(--accentbg); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.bento .toggles .toggle.disabled { opacity: 1; }
+.bento .toggles .toggle.disabled > * { opacity: .5; }
+.tt { min-width: 0; }
+.tt small { display: none; }
+.bento .toggles .tt { display: grid; gap: 2px; font-weight: 600; }
+.bento .toggles .tt small { display: block; font-size: 12.5px; line-height: 1.38; font-weight: 400; color: var(--muted); }
+.bento > .field.tall { grid-row: span 3; }
+.bento > .field.tall .fctl, .bento > .field.tall .toggles { height: 100%; }
+.bento > .field.tall .toggles { grid-template-columns: 1fr; }
+.bento > .field.tall ~ .b3 .fctl { align-content: center; }
+
+/* Choix côte à côte : toute la largeur, et des lignes nettes s'il en faut deux */
+.bento > .field .fctl > .seg { display: flex; border-radius: 22px; }
+.bento > .field .fctl > .seg button { flex: 1 1 auto; border-radius: 18px; padding: 8px 13px; }
+
 .row-inline.big { gap: 12px; }
 .row-inline.big .swatch { width: 38px; height: 38px; }
 .row-inline.big input[type=color] { width: 54px; height: 38px; }
@@ -171,6 +257,7 @@ button.ptile:hover { background: var(--hover); }
 }
 @media (max-width: 800px) {
   .bento > .field.b2, .bento > .field.b3 { grid-column: 1 / -1; }
+  .bento > .field.tall { grid-row: auto; }
   .dhero { grid-template-columns: auto minmax(0, 1fr); }
   .dhero:not(.lit) .art { grid-row: span 2; }
   .dhero.lit { grid-template-columns: 1fr; }
@@ -181,4 +268,4 @@ button.ptile:hover { background: var(--hover); }
   .art svg { height: 150px; } .art-clavier svg { width: 230px; height: auto; } .ring { width: 92px; height: 92px; } .ring strong { font-size: 23px; }
 }
 @media (prefers-reduced-motion: reduce) { .fx:hover i, .savebar { animation: none !important; } }
-@media (forced-colors: active) { .fx.on { outline: 2px solid Highlight; } .bento > .field, .dhero { border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .fx.on, .tank.on, .bars .on, .track .on, .lift .on { outline: 2px solid Highlight; } .bento > .field, .dhero { border: 1px solid CanvasText; } }

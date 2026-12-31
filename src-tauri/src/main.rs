@@ -673,6 +673,7 @@ fn main() {
     system::install_crash_log();
     opening::wait_if_retry();
     std::thread::spawn(update::cleanup_old);
+    std::thread::spawn(background::refresh_shell_icon);
     let hidden = background::launched_hidden();
     tauri::Builder::default()
         // En premier : une 2e instance (raccourci, clé Run) ne fait que ramener la fenêtre existante

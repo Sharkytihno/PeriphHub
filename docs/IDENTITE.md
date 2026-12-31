@@ -31,6 +31,9 @@ collants) : une carte posée sur un fond déjà doux n'en a pas besoin. Aucune a
 
 ## Pages d'appareils : le bento
 
+Un réglage montre ce qu'il change (`ui/js/controls.js`) : réservoirs (`dpiTanks`), barres pour « plus fort » (`bars`), étapes
+pour une durée (`track`), dessins (`liftPicker`, `anglePicker`, `depthPicker`). Pas de rangée de boutons s'il existe mieux.
+
 `ui/bento.css` et `ui/js/device-art.js`. En haut, l'appareil dessiné (`deviceHero`) entre sa batterie et ses deux ou trois
 chiffres utiles ; dessous, une tuile par réglage (`bento(box)` choisit les largeurs). Un effet lumineux se choisit sur un
 aperçu (`fxPicker`), jamais dans une liste. Ce qui reste à enregistrer fait apparaître une barre en bas (`.savebar`).
