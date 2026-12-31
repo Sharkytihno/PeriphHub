@@ -61,7 +61,7 @@ test('Mise à jour : la fenêtre attend qu’une autre se ferme, et la pastille 
   const src = read('ui/js/shell.js');
   const code = src.slice(src.indexOf('function updAsk('), src.indexOf('\n}', src.indexOf('function updAsk(')) + 2);
   const later = [], ctx = {
-    upd: { available: true }, updDlg: null, updAskedAt: 0, updWait: 0, shown: 0, busy: true, Date,
+    upd: { available: true, version: '2.0.0' }, updDlg: null, updAskedAt: 0, updAskedFor: null, updWait: 0, shown: 0, busy: true, Date,
     clearTimeout: () => {}, setTimeout: f => later.push(f), updDialog: () => { ctx.shown++; },
     document: { hidden: false, querySelector: () => ctx.busy },
   };
@@ -72,7 +72,16 @@ test('Mise à jour : la fenêtre attend qu’une autre se ferme, et la pastille 
   later[0]();
   assert.equal(ctx.shown, 1);
   ctx.updAsk();
+  ctx.updAsk(false, true);
   assert.equal(ctx.shown, 1, 'pas deux fois en 10 minutes');
+  ctx.updAskedAt -= 11 * 60000;
+  ctx.updAsk();
+  assert.equal(ctx.shown, 1, '« Plus tard » : la vérification régulière ne la remontre pas');
+  ctx.updAsk(false, true);
+  assert.equal(ctx.shown, 2, 'PeriphHub rouvert : proposée de nouveau');
+  ctx.upd.version = '2.0.1';
+  ctx.updAsk();
+  assert.equal(ctx.shown, 3, 'version encore plus récente : tout de suite');
   assert.match(read('ui/index.html'), /data-tab="home">[\s\S]*?id="homeBadge"[^>]*hidden>1<\/span>\s*<\/button>/);
 });
 

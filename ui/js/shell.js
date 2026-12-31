@@ -562,16 +562,19 @@ function hidBlockedNotice() {
 //  - la dernière version trouvée est gardée d'un lancement à l'autre (localStorage « updKnown ») et
 //    affichée dès l'ouverture, sans attendre GitHub ; la vérification part tout de suite au lancement ;
 //  - bandeau en haut de TOUTES les pages (#updBar) tant qu'elle n'est pas installée ;
-//  - fenêtre « Mise à jour disponible » à l'ouverture de PeriphHub (au plus une fois toutes les 10 min) ;
+//  - fenêtre « Mise à jour disponible » dès qu'une version est trouvée, même si PeriphHub est déjà
+//    ouvert, puis à chaque réouverture tant qu'elle n'est pas installée (au plus toutes les 10 min) ;
 //    si une autre fenêtre est déjà ouverte, elle attend sa fermeture ;
 //  - pastille rouge sur « Accueil », sur l'icône près de l'horloge et dans la barre des tâches ;
 //  - fenêtre fermée : notification Windows (une par version), entrée « Installer » dans le menu de
-//    l'icône et infobulle. Vérifié toutes les heures, et à chaque ouverture de la fenêtre.
+//    l'icône et infobulle. Vérifié toutes les 10 min, et dès qu'on revient sur la fenêtre.
 
 let upd = null; // dernier résultat de update_check (ou version retenue du lancement précédent)
 let updBusy = false;
-let updAt = 0;          // dernière vérification réussie
+let updTriedAt = 0;     // dernière vérification lancée
+let updNextAt = 0;      // prochaine vérification automatique
 let updAskedAt = 0;     // dernière fois que la fenêtre de mise à jour a été montrée
+let updAskedFor = null; // … et pour quelle version
 let updDlg = null;      // fenêtre de mise à jour ouverte
 let updWait = 0;        // nouvel essai quand une autre fenêtre occupe l'écran
 let updProg = null;     // installation en cours : { text, pct }
@@ -608,9 +611,12 @@ async function updRestore() {
 async function checkUpdate(manual = false) {
   if (!NATIVE || updBusy || updProg) return;
   updBusy = true;
+  updTriedAt = Date.now();
+  updNextAt = updTriedAt + 2 * 60000; // sans réponse (hors ligne) : nouvel essai bientôt
+  const before = JSON.stringify(upd);
   try {
     upd = await nativeInvoke('update_check');
-    updAt = Date.now();
+    updNextAt = Date.now() + (upd.every || 600) * 1000;
     updRemember();
     // Fenêtre fermée (PeriphHub près de l'horloge, démarré avec Windows) : une notification par
     // nouvelle version, sinon personne ne la verrait
@@ -622,14 +628,19 @@ async function checkUpdate(manual = false) {
         body: tx('Ouvrez PeriphHub pour l’installer en un clic, vos réglages sont conservés.') }).catch(() => {});
     }
     if (manual && !upd.available) toast(upd.store ? 'Mises à jour assurées par le Microsoft Store' : 'PeriphHub est à jour');
-    if (manual && upd.available) updAskedAt = 0; // vérification demandée : la fenêtre s'ouvre
+    if (manual && upd.available) updAskedFor = null; // vérification demandée : la fenêtre s'ouvre
   } catch (e) {
     if (manual) toast('Vérification impossible : ' + e, 'err');
   } finally {
     updBusy = false;
   }
-  updShow();
+  // Rien de nouveau : les pages ne sont pas redessinées sous la souris
+  if (manual || JSON.stringify(upd) !== before) updShow();
+  else updAsk();
 }
+
+const updTick = () => { if (autoUpdate() && Date.now() >= updNextAt) checkUpdate(); };
+const updBack = () => { if (autoUpdate() && Date.now() - updTriedAt > 60000) checkUpdate(); };
 
 // Bandeau, accueil, icône, options et (fenêtre visible) la fenêtre de mise à jour
 function updShow() {
@@ -640,14 +651,17 @@ function updShow() {
   updAsk();
 }
 
-function updAsk(force = false) {
+// Nouvelle version : tout de suite. Déjà montrée (« Plus tard ») : seulement en rouvrant PeriphHub
+function updAsk(force = false, reopened = false) {
   if (!upd?.available || document.hidden || updDlg) return;
-  clearTimeout(updWait);
   if (!force) {
-    if (Date.now() - updAskedAt < 10 * 60000) return;
-    if (document.querySelector('.overlay')) { updWait = setTimeout(updAsk, 3000); return; }
+    if (updAskedFor === upd.version && !(reopened && Date.now() - updAskedAt > 10 * 60000)) return;
+    clearTimeout(updWait);
+    if (document.querySelector('.overlay')) { updWait = setTimeout(() => updAsk(false, reopened), 3000); return; }
   }
+  clearTimeout(updWait);
   updAskedAt = Date.now();
+  updAskedFor = upd.version;
   updDialog();
 }
 
@@ -779,21 +793,23 @@ if (NATIVE) {
     installUpdate();
   }).catch(() => {});
   // Fenêtre rouverte depuis l'icône : la mise à jour en attente est proposée tout de suite, et
-  // GitHub est consulté de nouveau si la dernière vérification date de plus de 5 min
+  // GitHub est consulté de nouveau si la dernière vérification date de plus d'une minute
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    updAsk();
+    updAsk(false, true);
     // Windows recrée le bouton de la barre des tâches à la réouverture : sa pastille est reposée
     if (upd?.available) setTimeout(bgSync, 800);
-    if (autoUpdate() && Date.now() - updAt > 5 * 60000) checkUpdate();
+    updBack();
   });
+  // Fenêtre restée ouverte derrière les autres : y revenir suffit
+  window.addEventListener('focus', updBack);
 }
 if (NATIVE && autoUpdate()) {
   updRestore();
   // Tout de suite, sans attendre les appareils
   setTimeout(() => checkUpdate(), 0);
-  setInterval(() => autoUpdate() && checkUpdate(), 3600 * 1000);
 }
+if (NATIVE) setInterval(updTick, 60000);
 
 // ---------- Arrière-plan : zone de notification, démarrage avec Windows (background.rs) ----------
 // Fenêtre fermée, PeriphHub reste près de l'horloge et renvoie leurs réglages aux appareils qui les

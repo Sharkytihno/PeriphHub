@@ -3,12 +3,13 @@
 Chaque section `## x.y.z` sert aussi de notes à la Release GitHub de cette version
 (`.github/workflows/release.yml`).
 
-## 2.7.2
+## 2.7.3
 
+- **Mise à jour annoncée toute seule** : si PeriphHub est déjà ouvert quand une nouvelle version sort, la fenêtre « Une mise à jour est disponible » s'affiche d'elle-même en quelques minutes, sans passer par les options.
 - **Éclairage des cartes mères Gigabyte** : les changements s'appliquent de nouveau quand la carte acceptait tout sans rien montrer (mode « rythme » ou ancien effet resté actif).
 - **Couleurs fidèles** : le rouge n'est plus rose, l'orange ne tire plus au jaune et le vert n'est plus cyan. Recliquez votre couleur, puis « Garder », pour l'enregistrer corrigée.
 
-*In English: Gigabyte motherboard lighting applies again when the board accepted changes without showing them. LED colors now match the screen: red is no longer pink, orange no longer yellow, green no longer cyan. Pick your color again, then “Keep”, to save the corrected one.*
+*In English: when a new version comes out while PeriphHub is open, the “update available” window now shows up by itself within minutes. Gigabyte motherboard lighting applies again when the board accepted changes without showing them. LED colors now match the screen: red is no longer pink, orange no longer yellow, green no longer cyan. Pick your color again, then “Keep”, to save the corrected one.*
 
 ## 2.7.1
 

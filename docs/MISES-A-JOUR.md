@@ -2,7 +2,7 @@
 
 La version installée avec `PeriphHub_x.y.z_x64-setup.exe` se met à jour toute seule (depuis la 0.14) :
 
-1. Au lancement, à chaque ouverture de la fenêtre puis toutes les heures, PeriphHub lit
+1. Au lancement, dès qu’on revient sur la fenêtre puis toutes les 10 minutes, PeriphHub lit
    `https://github.com/Sharkytihno/PeriphHub/releases/latest/download/latest.json`, c'est-à-dire
    le fichier de la **dernière release publiée** (un brouillon n'est proposé à personne).
 2. Si la version est plus récente, une fenêtre « Une mise à jour est disponible » s'ouvre, une pastille rouge
