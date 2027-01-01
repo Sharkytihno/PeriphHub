@@ -26,7 +26,7 @@ winreg = "0.56"
 tune-core = { path = "crates/tune-core" }
 tune-helper = { path = "crates/tune-helper" }
 # Son, webcams et manettes : API Windows (COM). Même version que celle qu'embarque déjà Tauri.
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "ApplicationModel",
   "ApplicationModel_Activation",
   "Data_Xml_Dom",
