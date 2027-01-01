@@ -59,7 +59,7 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell_PropertiesSystem",
   "UI_Notifications",
 ] }
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
   "Win32_Devices_Bluetooth",
   "Win32_Devices_DeviceAndDriverInstallation",
   "Win32_Devices_HumanInterfaceDevice",
